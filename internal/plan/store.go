@@ -64,14 +64,17 @@ func (s *Store) Load() (*Plan, error) {
 		p.Normalize()
 		return p, nil
 	}
-	var f fileFormat
+	var f *fileFormat
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, fmt.Errorf("data file is corrupted: %w", err)
 	}
-	if f.Plan == nil {
-		f.Plan = &Plan{}
+	if f == nil || f.Plan == nil {
+		return nil, errors.New("data file is corrupted: plan is missing")
 	}
 	f.Plan.Normalize()
+	if err := f.Plan.Validate(); err != nil {
+		return nil, fmt.Errorf("data file is corrupted: %w", err)
+	}
 	return f.Plan, nil
 }
 
