@@ -193,18 +193,24 @@ func (s *server) routes() http.Handler {
 		parsed, errs := plan.ParseImport(req.Text)
 		existing := map[string]bool{}
 		for _, h := range p.Households {
-			existing[h.Name] = true
+			existing[strings.TrimSpace(h.Name)] = true
 		}
 		var skipped []string
 		imported := 0
 		for _, h := range parsed {
-			if existing[h.Name] {
+			key := strings.TrimSpace(h.Name)
+			if existing[key] {
 				skipped = append(skipped, h.Name)
 				continue
 			}
 			p.Households = append(p.Households, h)
-			existing[h.Name] = true
+			existing[key] = true
 			imported++
+		}
+		p.Normalize()
+		if err := p.Validate(); err != nil {
+			writeErr(w, 400, err)
+			return
 		}
 		if err := s.store.Save(p); err != nil {
 			writeErr(w, 500, err)

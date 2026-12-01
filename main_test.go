@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -73,5 +74,71 @@ func TestGuardAllowsMissingOrigin(t *testing.T) {
 	rec := doReq(t, testHandler(t), "POST", "/api/save", "127.0.0.1:8791", "", "{}")
 	if rec.Code == 403 {
 		t.Fatalf("got 403 for missing origin, want non-403 (got %d)", rec.Code)
+	}
+}
+
+func TestImportSkipsTrimmedDuplicate(t *testing.T) {
+	h := testHandler(t)
+	// Seed the roster with a name carrying a trailing space. Validate
+	// judges duplicates on the trimmed name, so this passes /api/save.
+	saveBody := `{"households":[{"name":"田中 ","group":"","spots":[],"unavailable":[]}],"spots":[],"settings":{}}`
+	rec := doReq(t, h, "POST", "/api/save", "127.0.0.1:8791", "", saveBody)
+	if rec.Code != 200 {
+		t.Fatalf("save got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	// Importing the trimmed-same name must skip it, not duplicate it.
+	rec = doReq(t, h, "POST", "/api/import", "127.0.0.1:8791", "", `{"text":"田中"}`)
+	if rec.Code != 200 {
+		t.Fatalf("import got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Imported int      `json:"imported"`
+		Skipped  []string `json:"skipped"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("import response not JSON: %v", err)
+	}
+	if resp.Imported != 0 {
+		t.Fatalf("imported = %d, want 0", resp.Imported)
+	}
+	if len(resp.Skipped) != 1 || resp.Skipped[0] != "田中" {
+		t.Fatalf("skipped = %v, want [田中]", resp.Skipped)
+	}
+	// The store must still load cleanly: no self-poisoned data file.
+	rec = doReq(t, h, "GET", "/api/state", "127.0.0.1:8791", "", "")
+	if rec.Code != 200 {
+		t.Fatalf("state got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestImportResponseStateHasNoNullSlices(t *testing.T) {
+	h := testHandler(t)
+	rec := doReq(t, h, "POST", "/api/import", "127.0.0.1:8791", "", `{"text":"山田"}`)
+	if rec.Code != 200 {
+		t.Fatalf("import got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		State struct {
+			Plan struct {
+				Households []struct {
+					Name        string   `json:"name"`
+					Spots       []string `json:"spots"`
+					Unavailable []int    `json:"unavailable"`
+				} `json:"households"`
+			} `json:"plan"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("import response not JSON: %v", err)
+	}
+	if len(resp.State.Plan.Households) != 1 {
+		t.Fatalf("households = %d, want 1", len(resp.State.Plan.Households))
+	}
+	got := resp.State.Plan.Households[0]
+	if got.Spots == nil {
+		t.Fatalf("household %q spots is null, want []", got.Name)
+	}
+	if got.Unavailable == nil {
+		t.Fatalf("household %q unavailable is null, want []", got.Name)
 	}
 }
