@@ -217,6 +217,33 @@ func TestExportICS(t *testing.T) {
 	}
 }
 
+func TestExportICSNoCRInjection(t *testing.T) {
+	p := &Plan{
+		Spots: []string{"正門前\rX-Spot: injected"},
+		Assignments: []Assignment{
+			{Date: "2026-04-01", Spot: "正門前\rX-Spot: injected", Household: "田中\r\nX-Injected: evil"},
+			{Date: "2026-04-02", Spot: "正門前\rX-Spot: injected", Household: "佐藤\r単独"},
+		},
+	}
+	ics := string(ExportICS(p, mustDate(t, "2026-04-01")))
+	// Every CR in the output must be part of a CRLF line ending:
+	// a bare CR inside a content line would let a name split the
+	// SUMMARY line and inject a new property line.
+	for i := 0; i < len(ics); i++ {
+		if ics[i] == '\r' && (i+1 >= len(ics) || ics[i+1] != '\n') {
+			t.Fatalf("bare CR at offset %d in ICS output: %q", i, ics)
+		}
+	}
+	for _, line := range strings.Split(ics, "\r\n") {
+		if strings.HasPrefix(line, "X-Injected:") || strings.HasPrefix(line, "X-Spot:") {
+			t.Errorf("injected line present as its own line: %q", line)
+		}
+	}
+	if !strings.Contains(ics, "X-Injected: evil") {
+		t.Error("escaped summary content missing: injected text should survive as escaped text, not vanish")
+	}
+}
+
 func TestStoreRoundTrip(t *testing.T) {
 	st := &Store{Path: filepath.Join(t.TempDir(), "hataban.json")}
 	p := samplePlan()

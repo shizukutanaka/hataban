@@ -139,6 +139,8 @@ func escapeICS(s string) string {
 		"\\", "\\\\",
 		";", "\\;",
 		",", "\\,",
+		"\r\n", "\\n",
+		"\r", "\\n",
 		"\n", "\\n",
 	)
 	return r.Replace(s)
