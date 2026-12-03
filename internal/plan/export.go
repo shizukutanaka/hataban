@@ -68,7 +68,7 @@ func ExportCSV(p *Plan) []byte {
 		if t, err := ParseDate(s.date); err == nil {
 			weekday = WeekdayJP(t.Weekday())
 		}
-		row := []string{s.date, weekday, s.spot, s.household}
+		row := []string{s.date, weekday, neutralizeCSVCell(s.spot), neutralizeCSVCell(s.household)}
 		if showTime {
 			row = append(row, p.Settings.DismissalTime(s.date))
 		}
@@ -76,6 +76,23 @@ func ExportCSV(p *Plan) []byte {
 	}
 	w.Flush()
 	return buf.Bytes()
+}
+
+// neutralizeCSVCell keeps a user-supplied cell from being read as a
+// formula when the CSV is opened in a spreadsheet: a cell whose first
+// non-blank character is one of = + - @ is prefixed with an
+// apostrophe, which spreadsheet apps treat as a text marker. Plain
+// names are returned unchanged.
+func neutralizeCSVCell(s string) string {
+	t := strings.TrimLeft(s, " \t\r")
+	if t == "" {
+		return s
+	}
+	switch t[0] {
+	case '=', '+', '-', '@':
+		return "'" + s
+	}
+	return s
 }
 
 // ExportICS renders the whole table as one iCalendar file: one

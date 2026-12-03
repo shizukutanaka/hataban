@@ -195,6 +195,30 @@ func TestExportCSV(t *testing.T) {
 	}
 }
 
+func TestExportCSVNoFormulaInjection(t *testing.T) {
+	p := &Plan{
+		Spots:      []string{"=2+2", "正門前"},
+		Households: []Household{{Name: "@SUM(1,2)"}, {Name: " =2+2"}, {Name: " 田中"}},
+		Settings:   Settings{Start: "2026-04-01", End: "2026-04-01"},
+		Assignments: []Assignment{
+			{Date: "2026-04-01", Spot: "=2+2", Household: "@SUM(1,2)"},
+			{Date: "2026-04-01", Spot: "正門前", Household: " =2+2"},
+			{Date: "2026-04-01", Spot: "正門前", Household: " 田中"},
+		},
+	}
+	csv := string(ExportCSV(p))
+	for _, bad := range []string{",=2+2", ",@SUM(1,2)", ", =2+2"} {
+		if strings.Contains(csv, bad) {
+			t.Errorf("CSV contains unneutralized formula-like cell %q: %q", bad, csv)
+		}
+	}
+	for _, want := range []string{"'=2+2", "'@SUM(1,2)", "' =2+2", "正門前", " 田中"} {
+		if !strings.Contains(csv, want) {
+			t.Errorf("CSV missing %q: %q", want, csv)
+		}
+	}
+}
+
 func TestExportICS(t *testing.T) {
 	p := samplePlan()
 	assignments, _, err := Generate(p)
