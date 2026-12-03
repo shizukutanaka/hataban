@@ -149,18 +149,23 @@ func (p *Plan) Validate() error {
 		}
 		seenSpots[s] = true
 	}
-	if p.Settings.Start != "" && p.Settings.End != "" {
-		start, err := ParseDate(p.Settings.Start)
+	var start, end time.Time
+	if p.Settings.Start != "" {
+		d, err := ParseDate(p.Settings.Start)
 		if err != nil {
 			return errors.New("開始日の形式が不正です")
 		}
-		end, err := ParseDate(p.Settings.End)
+		start = d
+	}
+	if p.Settings.End != "" {
+		d, err := ParseDate(p.Settings.End)
 		if err != nil {
 			return errors.New("終了日の形式が不正です")
 		}
-		if end.Before(start) {
-			return errors.New("終了日が開始日より前になっています")
-		}
+		end = d
+	}
+	if p.Settings.Start != "" && p.Settings.End != "" && end.Before(start) {
+		return errors.New("終了日が開始日より前になっています")
 	}
 	for _, d := range p.Settings.DaysOff {
 		if _, err := ParseDate(d); err != nil {

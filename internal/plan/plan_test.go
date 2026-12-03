@@ -302,3 +302,53 @@ func TestReassignValidation(t *testing.T) {
 		t.Errorf("valid reassign failed: %v", err)
 	}
 }
+
+// A single malformed period date must be rejected even when the
+// other end is empty or valid: validation must not require both
+// dates to be set before it looks at either one.
+func TestValidateRejectsSingleMalformedPeriodDate(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		start string
+		end   string
+	}{
+		{"bad start only", "not-a-date", ""},
+		{"bad start with valid end", "2026-13-40", "2026-04-30"},
+		{"impossible start", "2026-02-30", ""},
+		{"bad end only", "", "not-a-date"},
+		{"bad end with valid start", "2026-04-01", "2026-13-40"},
+		{"impossible end", "", "2026-02-30"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := samplePlan()
+			p.Settings.Start = tc.start
+			p.Settings.End = tc.end
+			if err := p.Validate(); err == nil {
+				t.Errorf("start=%q end=%q must be rejected", tc.start, tc.end)
+			}
+		})
+	}
+}
+
+// An unset end of the period is allowed on its own: the
+// not-configured error is the job of SchoolDays/Generate.
+func TestValidateAllowsPartiallyUnsetPeriod(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		start string
+		end   string
+	}{
+		{"both empty", "", ""},
+		{"start only", "2026-04-01", ""},
+		{"end only", "", "2026-04-30"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := samplePlan()
+			p.Settings.Start = tc.start
+			p.Settings.End = tc.end
+			if err := p.Validate(); err != nil {
+				t.Errorf("start=%q end=%q must pass, got %v", tc.start, tc.end, err)
+			}
+		})
+	}
+}
