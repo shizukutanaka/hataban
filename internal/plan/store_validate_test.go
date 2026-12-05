@@ -2,6 +2,7 @@ package plan
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -80,5 +81,32 @@ func TestStoreLoadValidatesPlan(t *testing.T) {
 				t.Fatalf("error = %q, want corruption error containing %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestStoreLoadRejectsUnsupportedVersion(t *testing.T) {
+	const validPlan = `"plan":{"households":[{"name":"山田","group":"1班","spots":[],"unavailable":[]}],"spots":["正門前"],"settings":{"start":"2026-04-01","end":"2026-04-30","days_off":[]},"assignments":[],"unassigned":[]}`
+	for _, version := range []int{999, 0, 2} {
+		t.Run(fmt.Sprintf("version %d", version), func(t *testing.T) {
+			raw := fmt.Sprintf(`{"version":%d,%s}`, version, validPlan)
+			st := writeStoreData(t, []byte(raw))
+			if _, err := st.Load(); err == nil {
+				t.Fatalf("Load must reject data file version %d", version)
+			} else if !strings.HasPrefix(err.Error(), "data file is corrupted: ") ||
+				!strings.Contains(err.Error(), fmt.Sprintf("version %d", version)) {
+				t.Fatalf("error = %q, want corruption error naming version %d", err, version)
+			}
+		})
+	}
+}
+
+func TestStoreLoadAcceptsVersion1(t *testing.T) {
+	st := writeStoreData(t, []byte(`{"version":1,"plan":{"households":[{"name":"山田","group":"1班","spots":[],"unavailable":[]}],"spots":["正門前"],"settings":{"start":"2026-04-01","end":"2026-04-30","days_off":[]},"assignments":[],"unassigned":[]}}`))
+	p, err := st.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Households) != 1 || p.Households[0].Name != "山田" {
+		t.Fatalf("version 1 plan mismatch: %+v", p.Households)
 	}
 }

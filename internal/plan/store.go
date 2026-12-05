@@ -68,7 +68,13 @@ func (s *Store) Load() (*Plan, error) {
 	if err := json.Unmarshal(raw, &f); err != nil {
 		return nil, fmt.Errorf("data file is corrupted: %w", err)
 	}
-	if f == nil || f.Plan == nil {
+	if f == nil {
+		return nil, errors.New("data file is corrupted: plan is missing")
+	}
+	if f.Version != 1 {
+		return nil, fmt.Errorf("data file is corrupted: unsupported version %d", f.Version)
+	}
+	if f.Plan == nil {
 		return nil, errors.New("data file is corrupted: plan is missing")
 	}
 	f.Plan.Normalize()
