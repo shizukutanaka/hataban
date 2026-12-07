@@ -71,6 +71,14 @@ func (s *Store) Load() (*Plan, error) {
 	if f == nil || f.Plan == nil {
 		return nil, errors.New("data file is corrupted: plan is missing")
 	}
+	// A file written by a newer HataBan may carry plan fields this
+	// version does not know. Loading it anyway and re-saving would
+	// silently drop them and rewrite the file as version 1, so refuse
+	// versions newer than the one Save writes. Version 0 means the
+	// field is absent (a file from before versioning) and is accepted.
+	if f.Version < 0 || f.Version > 1 {
+		return nil, fmt.Errorf("data file is corrupted: unsupported format version %d (this HataBan understands version 1)", f.Version)
+	}
 	f.Plan.Normalize()
 	if err := f.Plan.Validate(); err != nil {
 		return nil, fmt.Errorf("data file is corrupted: %w", err)
