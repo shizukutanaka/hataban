@@ -14,6 +14,8 @@ import (
 // with weekday characters, e.g. 月・水. Lines that cannot be read
 // are reported in errs instead of being silently dropped.
 func ParseImport(text string) (households []Household, errs []string) {
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
 	weekdayByRune := map[rune]int{
 		'日': 0, '月': 1, '火': 2, '水': 3, '木': 4, '金': 5, '土': 6,
 	}

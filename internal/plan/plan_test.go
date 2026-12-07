@@ -361,6 +361,16 @@ func TestParseImport(t *testing.T) {
 	}
 }
 
+func TestParseImportCRLineEndings(t *testing.T) {
+	households, errs := ParseImport("山田,1班,正門前,月\r佐藤,2班,郵便局前,火\r")
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	if len(households) != 2 || households[0].Name != "山田" || households[1].Name != "佐藤" {
+		t.Errorf("households = %+v, want 山田 and 佐藤", households)
+	}
+}
+
 // Reassign must honour the same constraints as the generator.
 func TestReassignValidation(t *testing.T) {
 	p := &Plan{
