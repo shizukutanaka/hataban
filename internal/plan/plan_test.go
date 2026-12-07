@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"bytes"
+	"encoding/csv"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -215,6 +217,41 @@ func TestExportCSVNoFormulaInjection(t *testing.T) {
 	for _, want := range []string{"'=2+2", "'@SUM(1,2)", "' =2+2", "正門前", " 田中"} {
 		if !strings.Contains(csv, want) {
 			t.Errorf("CSV missing %q: %q", want, csv)
+		}
+	}
+}
+
+func TestExportCSVNeutralizesLineBreakAndFullWidthFormulaPrefixes(t *testing.T) {
+	dangerous := []string{"\n=1+2", "\r\n=1+2", "＝1+2", "＋1+2", "－1+2", "＠SUM(1,2)"}
+	p := &Plan{
+		Spots:    append([]string{}, dangerous...),
+		Settings: Settings{Start: "2026-04-01", End: "2026-04-01"},
+	}
+	for i, spot := range dangerous {
+		p.Assignments = append(p.Assignments, Assignment{
+			Date:      "2026-04-01",
+			Spot:      spot,
+			Household: dangerous[(i+1)%len(dangerous)],
+		})
+	}
+	raw := bytes.TrimPrefix(ExportCSV(p), []byte{0xEF, 0xBB, 0xBF})
+	rows, err := csv.NewReader(bytes.NewReader(raw)).ReadAll()
+	if err != nil {
+		t.Fatalf("exported CSV cannot be parsed: %v", err)
+	}
+	if len(rows) != len(p.Assignments)+1 {
+		t.Fatalf("CSV rows = %d, want %d", len(rows), len(p.Assignments)+1)
+	}
+	for i, a := range p.Assignments {
+		row := rows[i+1]
+		if len(row) != 4 {
+			t.Fatalf("CSV row %d has %d fields, want 4: %#v", i+2, len(row), row)
+		}
+		if !strings.HasPrefix(row[2], "'") {
+			t.Errorf("CSV spot cell %d = %q, want an apostrophe-neutralized cell for %q", i+2, row[2], a.Spot)
+		}
+		if !strings.HasPrefix(row[3], "'") {
+			t.Errorf("CSV household cell %d = %q, want an apostrophe-neutralized cell for %q", i+2, row[3], a.Household)
 		}
 	}
 }
