@@ -174,6 +174,14 @@ func TestStoreLoadRejectsInvalidDutyTable(t *testing.T) {
 			wantErr: "重複",
 		},
 		{
+			name: "same household at two spots on one day",
+			plan: &Plan{Assignments: []Assignment{
+				{Date: "2025-01-06", Spot: "北門", Household: "山田"},
+				{Date: "2025-01-06", Spot: "南門", Household: "山田"},
+			}},
+			wantErr: "同日",
+		},
+		{
 			name: "blank assignment spot",
 			plan: &Plan{Assignments: []Assignment{
 				{Date: "2025-01-06", Spot: " \t", Household: "山田"},

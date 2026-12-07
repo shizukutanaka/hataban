@@ -95,7 +95,12 @@ func validateDutyTable(p *Plan) error {
 		date string
 		spot string
 	}
+	type householdDay struct {
+		date      string
+		household string
+	}
 	seen := map[slot]bool{}
+	assignedSpots := map[householdDay]string{}
 	for i, a := range p.Assignments {
 		if _, err := ParseDate(a.Date); err != nil {
 			return fmt.Errorf("割り当て %d 件目の日付 %q の形式が不正です", i+1, a.Date)
@@ -111,6 +116,11 @@ func validateDutyTable(p *Plan) error {
 			return fmt.Errorf("日付 %q・地点 %q の枠が重複しています", a.Date, a.Spot)
 		}
 		seen[key] = true
+		dayKey := householdDay{date: a.Date, household: a.Household}
+		if firstSpot, ok := assignedSpots[dayKey]; ok {
+			return fmt.Errorf("世帯 %q が %q に地点 %q と %q の両方へ割り当てられています（同日の担当は1地点までです）", a.Household, a.Date, firstSpot, a.Spot)
+		}
+		assignedSpots[dayKey] = a.Spot
 	}
 	for i, u := range p.Unassigned {
 		if _, err := ParseDate(u.Date); err != nil {
