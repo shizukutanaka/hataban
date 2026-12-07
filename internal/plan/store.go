@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // Store is the on-disk plan: a single JSON file in the user's own
@@ -83,7 +84,48 @@ func (s *Store) Load() (*Plan, error) {
 	if err := f.Plan.Validate(); err != nil {
 		return nil, fmt.Errorf("data file is corrupted: %w", err)
 	}
+	if err := validateDutyTable(f.Plan); err != nil {
+		return nil, fmt.Errorf("data file is corrupted: %w", err)
+	}
 	return f.Plan, nil
+}
+
+func validateDutyTable(p *Plan) error {
+	type slot struct {
+		date string
+		spot string
+	}
+	seen := map[slot]bool{}
+	for i, a := range p.Assignments {
+		if _, err := ParseDate(a.Date); err != nil {
+			return fmt.Errorf("割り当て %d 件目の日付 %q の形式が不正です", i+1, a.Date)
+		}
+		if strings.TrimSpace(a.Spot) == "" {
+			return fmt.Errorf("割り当て %d 件目の地点が空です", i+1)
+		}
+		if strings.TrimSpace(a.Household) == "" {
+			return fmt.Errorf("割り当て %d 件目の世帯が空です", i+1)
+		}
+		key := slot{date: a.Date, spot: a.Spot}
+		if seen[key] {
+			return fmt.Errorf("日付 %q・地点 %q の枠が重複しています", a.Date, a.Spot)
+		}
+		seen[key] = true
+	}
+	for i, u := range p.Unassigned {
+		if _, err := ParseDate(u.Date); err != nil {
+			return fmt.Errorf("未割り当て %d 件目の日付 %q の形式が不正です", i+1, u.Date)
+		}
+		if strings.TrimSpace(u.Spot) == "" {
+			return fmt.Errorf("未割り当て %d 件目の地点が空です", i+1)
+		}
+		key := slot{date: u.Date, spot: u.Spot}
+		if seen[key] {
+			return fmt.Errorf("日付 %q・地点 %q の枠が重複しています", u.Date, u.Spot)
+		}
+		seen[key] = true
+	}
+	return nil
 }
 
 // Save writes the plan atomically (temp file + rename), so a crash or
