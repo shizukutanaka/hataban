@@ -144,6 +144,19 @@ func TestImportRejectsUnknownHouseholdSpot(t *testing.T) {
 	}
 }
 
+func TestEmbeddedResultRendererDoesNotUseDelimitedSlotKeys(t *testing.T) {
+	html := string(indexHTML)
+	for _, bad := range []string{
+		`a.date + "|" + a.spot`,
+		`u.date + "|" + u.spot`,
+		`.split("|")`,
+	} {
+		if strings.Contains(html, bad) {
+			t.Errorf("embedded result renderer uses delimiter-packed slot key %q", bad)
+		}
+	}
+}
+
 func TestImportResponseStateHasNoNullSlices(t *testing.T) {
 	h := testHandler(t)
 	rec := doReq(t, h, "POST", "/api/import", "127.0.0.1:8791", "", `{"text":"山田"}`)

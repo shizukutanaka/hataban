@@ -313,9 +313,6 @@ function renderResult() {
     counts.innerHTML = '<p class="note">まだ割り振りがありません。</p>';
   }
   // Monthly tables
-  const slotMap = new Map();
-  p.assignments.forEach(a => slotMap.set(a.date + "|" + a.spot, a.household));
-  p.unassigned.forEach(u => { if (!slotMap.has(u.date + "|" + u.spot)) slotMap.set(u.date + "|" + u.spot, ""); });
   const tables = document.getElementById("tables");
   if (!p.assignments.length && !p.unassigned.length) {
     tables.innerHTML = '<p class="note">まだ割り振りがありません。期間と名簿を設定して「割り振りを生成する」を押してください。</p>';
@@ -323,37 +320,45 @@ function renderResult() {
   }
   // Rows come from the generated slots themselves, so every row on
   // screen is a slot that really exists in the table.
+  const slots = [];
+  const assigned = new Map();
+  p.assignments.forEach(a => {
+    if (!assigned.has(a.date)) assigned.set(a.date, new Set());
+    assigned.get(a.date).add(a.spot);
+    slots.push({date: a.date, spot: a.spot, household: a.household});
+  });
+  p.unassigned.forEach(u => {
+    if (!assigned.get(u.date)?.has(u.spot)) slots.push({date: u.date, spot: u.spot, household: ""});
+  });
   const spotOrder = new Map(p.spots.map((s, i) => [s, i]));
-  const keys = [...slotMap.keys()].sort((a, b) => {
-    const [da, sa] = a.split("|"), [db, sb] = b.split("|");
-    if (da !== db) return da < db ? -1 : 1;
-    return (spotOrder.get(sa) ?? 99) - (spotOrder.get(sb) ?? 99);
+  slots.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+    return (spotOrder.get(a.spot) ?? 99) - (spotOrder.get(b.spot) ?? 99);
   });
   const byMonth = new Map();
-  keys.forEach(k => {
-    const m = k.slice(0, 7);
+  slots.forEach(slot => {
+    const m = slot.date.slice(0, 7);
     if (!byMonth.has(m)) byMonth.set(m, []);
-    byMonth.get(m).push(k);
+    byMonth.get(m).push(slot);
   });
   // The 下校時刻 column appears only under the pickup preset when at
   // least one day in the table carries a dismissal time.
   const planTimes = p.settings.dismissal_times || {};
   const showTime = p.settings.purpose === "pickup" &&
-    keys.some(k => planTimes[k.split("|")[0]]);
+    slots.some(slot => planTimes[slot.date]);
   let html = "";
-  for (const [month, ks] of byMonth) {
+  for (const [month, monthSlots] of byMonth) {
     const [y, m] = month.split("-");
     html += `<h3>${y}年${Number(m)}月</h3><table><tr><th>日付</th><th>曜日</th><th>地点</th>` +
       (showTime ? `<th>下校時刻</th>` : ``) + `<th>担当世帯</th></tr>`;
-    for (const k of ks) {
-      const [date, spot] = k.split("|");
-      const cur = slotMap.get(k) || "";
+    for (const slot of monthSlots) {
+      const cur = slot.household || "";
       const opts = ['<option value="">（未割り当て）</option>']
         .concat(p.households.map(h => `<option value="${esc(h.name)}" ${h.name === cur ? "selected" : ""}>${esc(h.name)}</option>`)).join("");
-      html += `<tr><td>${esc(date)}</td><td>${esc(weekdayOf(date))}</td><td>${esc(spot)}</td>` +
-        (showTime ? `<td>${esc(planTimes[date] || "")}</td>` : ``) +
+      html += `<tr><td>${esc(slot.date)}</td><td>${esc(weekdayOf(slot.date))}</td><td>${esc(slot.spot)}</td>` +
+        (showTime ? `<td>${esc(planTimes[slot.date] || "")}</td>` : ``) +
         `<td><span class="print-name">${esc(cur || "未定")}</span>` +
-        `<select data-date="${esc(date)}" data-spot="${esc(spot)}">${opts}</select></td></tr>`;
+        `<select data-date="${esc(slot.date)}" data-spot="${esc(slot.spot)}">${opts}</select></td></tr>`;
     }
     html += "</table>";
   }
