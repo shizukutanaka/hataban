@@ -17,6 +17,16 @@ func writeStoreData(t *testing.T, raw []byte) *Store {
 	return &Store{Path: path}
 }
 
+func TestStoreLoadRejectsEmptyFile(t *testing.T) {
+	st := writeStoreData(t, nil)
+	if _, err := st.Load(); err == nil {
+		t.Fatal("Load must reject an empty data file instead of treating it as an empty plan")
+	} else if !strings.HasPrefix(err.Error(), "data file is corrupted: ") ||
+		!strings.Contains(err.Error(), "empty") {
+		t.Fatalf("error = %q, want corruption error mentioning an empty file", err)
+	}
+}
+
 func TestStoreLoadRejectsMissingPlan(t *testing.T) {
 	cases := []struct {
 		name string

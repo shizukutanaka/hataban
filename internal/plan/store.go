@@ -61,9 +61,7 @@ func (s *Store) Load() (*Plan, error) {
 		return nil, err
 	}
 	if len(raw) == 0 {
-		p := &Plan{}
-		p.Normalize()
-		return p, nil
+		return nil, errors.New("data file is corrupted: file is empty")
 	}
 	var f *fileFormat
 	if err := json.Unmarshal(raw, &f); err != nil {
