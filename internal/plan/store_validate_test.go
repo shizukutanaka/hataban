@@ -115,3 +115,117 @@ func TestStoreLoadValidatesPlan(t *testing.T) {
 		})
 	}
 }
+
+func writeStorePlan(t *testing.T, p *Plan) *Store {
+	t.Helper()
+	raw, err := json.Marshal(fileFormat{Version: 1, Plan: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return writeStoreData(t, raw)
+}
+
+func TestStoreLoadRejectsInvalidDutyTable(t *testing.T) {
+	cases := []struct {
+		name    string
+		plan    *Plan
+		wantErr string
+	}{
+		{
+			name: "assignment date does not parse",
+			plan: &Plan{Assignments: []Assignment{
+				{Date: "2025-13-01", Spot: "北門", Household: "山田"},
+			}},
+			wantErr: "日付",
+		},
+		{
+			name: "unassigned date does not parse",
+			plan: &Plan{Unassigned: []Unassigned{
+				{Date: "not-a-date", Spot: "北門", Reason: "割り当て不可"},
+			}},
+			wantErr: "日付",
+		},
+		{
+			name: "duplicate slot in assignments",
+			plan: &Plan{Assignments: []Assignment{
+				{Date: "2025-01-06", Spot: "北門", Household: "山田"},
+				{Date: "2025-01-06", Spot: "北門", Household: "佐藤"},
+			}},
+			wantErr: "重複",
+		},
+		{
+			name: "duplicate slot in unassigned",
+			plan: &Plan{Unassigned: []Unassigned{
+				{Date: "2025-01-06", Spot: "北門", Reason: "割り当て不可"},
+				{Date: "2025-01-06", Spot: "北門", Reason: "割り当て不可"},
+			}},
+			wantErr: "重複",
+		},
+		{
+			name: "slot in both assignments and unassigned",
+			plan: &Plan{
+				Assignments: []Assignment{
+					{Date: "2025-01-06", Spot: "北門", Household: "山田"},
+				},
+				Unassigned: []Unassigned{
+					{Date: "2025-01-06", Spot: "北門", Reason: "割り当て不可"},
+				},
+			},
+			wantErr: "重複",
+		},
+		{
+			name: "blank assignment spot",
+			plan: &Plan{Assignments: []Assignment{
+				{Date: "2025-01-06", Spot: " \t", Household: "山田"},
+			}},
+			wantErr: "地点",
+		},
+		{
+			name: "blank assignment household",
+			plan: &Plan{Assignments: []Assignment{
+				{Date: "2025-01-06", Spot: "北門", Household: "  "},
+			}},
+			wantErr: "世帯",
+		},
+		{
+			name: "blank unassigned spot",
+			plan: &Plan{Unassigned: []Unassigned{
+				{Date: "2025-01-06", Spot: "", Reason: "割り当て不可"},
+			}},
+			wantErr: "地点",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			st := writeStorePlan(t, tc.plan)
+			if _, err := st.Load(); err == nil {
+				t.Fatal("Load must reject an invalid duty table")
+			} else if !strings.HasPrefix(err.Error(), "data file is corrupted: ") ||
+				!strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("error = %q, want corruption error containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestStoreLoadAcceptsValidDutyTable(t *testing.T) {
+	p := &Plan{
+		Households: []Household{{Name: "山田"}},
+		Spots:      []string{"北門"},
+		Assignments: []Assignment{
+			{Date: "2025-01-06", Spot: "北門", Household: "削除済み世帯"},
+			{Date: "2025-01-07", Spot: "北門", Household: "山田"},
+		},
+		Unassigned: []Unassigned{
+			{Date: "2025-01-08", Spot: "北門", Reason: "割り当て可能な世帯がありません"},
+		},
+	}
+	st := writeStorePlan(t, p)
+	got, err := st.Load()
+	if err != nil {
+		t.Fatalf("Load must accept a valid duty table, including off-roster households: %v", err)
+	}
+	if len(got.Assignments) != 2 || len(got.Unassigned) != 1 {
+		t.Fatalf("loaded table = %+v, want 2 assignments and 1 unassigned slot", got)
+	}
+}
