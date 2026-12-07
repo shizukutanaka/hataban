@@ -180,6 +180,26 @@ func TestStoreLoadRejectsInvalidDutyTable(t *testing.T) {
 			wantErr: "重複",
 		},
 		{
+			name: "duplicate slot hidden by spot whitespace",
+			plan: &Plan{Assignments: []Assignment{
+				{Date: "2025-01-06", Spot: "北門", Household: "山田"},
+				{Date: "2025-01-06", Spot: "北門 ", Household: "佐藤"},
+			}},
+			wantErr: "重複",
+		},
+		{
+			name: "slot in both assignments and unassigned hidden by spot whitespace",
+			plan: &Plan{
+				Assignments: []Assignment{
+					{Date: "2025-01-06", Spot: "北門", Household: "山田"},
+				},
+				Unassigned: []Unassigned{
+					{Date: "2025-01-06", Spot: "北門\t", Reason: "割り当て不可"},
+				},
+			},
+			wantErr: "重複",
+		},
+		{
 			name: "slot in both assignments and unassigned",
 			plan: &Plan{
 				Assignments: []Assignment{
@@ -196,6 +216,14 @@ func TestStoreLoadRejectsInvalidDutyTable(t *testing.T) {
 			plan: &Plan{Assignments: []Assignment{
 				{Date: "2025-01-06", Spot: "北門", Household: "山田"},
 				{Date: "2025-01-06", Spot: "南門", Household: "山田"},
+			}},
+			wantErr: "同日",
+		},
+		{
+			name: "same household at two spots hidden by household whitespace",
+			plan: &Plan{Assignments: []Assignment{
+				{Date: "2025-01-06", Spot: "北門", Household: "山田"},
+				{Date: "2025-01-06", Spot: "南門", Household: "山田 "},
 			}},
 			wantErr: "同日",
 		},
