@@ -139,15 +139,25 @@ func (p *Plan) Validate() error {
 		}
 	}
 	seenSpots := map[string]bool{}
+	knownSpots := map[string]bool{}
 	for _, s := range p.Spots {
-		s = strings.TrimSpace(s)
-		if s == "" {
+		trimmed := strings.TrimSpace(s)
+		if trimmed == "" {
 			return errors.New("地点名が空の行があります")
 		}
-		if seenSpots[s] {
-			return fmt.Errorf("地点名 %q が重複しています", s)
+		if seenSpots[trimmed] {
+			return fmt.Errorf("地点名 %q が重複しています", trimmed)
 		}
-		seenSpots[s] = true
+		seenSpots[trimmed] = true
+		knownSpots[s] = true
+	}
+	for _, h := range p.Households {
+		name := strings.TrimSpace(h.Name)
+		for _, spot := range h.Spots {
+			if !knownSpots[spot] {
+				return fmt.Errorf("%s の担当地点 %q が地点一覧に登録されていません", name, spot)
+			}
+		}
 	}
 	var start, end time.Time
 	if p.Settings.Start != "" {

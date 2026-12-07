@@ -94,6 +94,14 @@ func TestStoreLoadValidatesPlan(t *testing.T) {
 			wantErr: "不可曜日",
 		},
 		{
+			name: "household spot not in master spots",
+			plan: &Plan{
+				Households: []Household{{Name: "山田", Spots: []string{"正門前x"}}},
+				Spots:      []string{"正門前"},
+			},
+			wantErr: "地点一覧",
+		},
+		{
 			name:    "invalid purpose",
 			plan:    &Plan{Settings: Settings{Purpose: "festival"}},
 			wantErr: "用途",
