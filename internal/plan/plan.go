@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Household is one family on the roster. Spots lists the crossing
@@ -120,6 +121,25 @@ func (p *Plan) Normalize() {
 	}
 }
 
+// HouseholdNameKey is the comparison key for roster names. Roster
+// rows that differ only in whitespace or in halfwidth/fullwidth ASCII
+// are the same household for duplicate detection; the stored display
+// name itself is left untouched.
+func HouseholdNameKey(name string) string {
+	var b strings.Builder
+	b.Grow(len(name))
+	for _, r := range name {
+		if unicode.IsSpace(r) {
+			continue
+		}
+		if r >= 0xFF01 && r <= 0xFF5E {
+			r -= 0xFEE0
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
 // Validate checks the editable master data (roster, spots, period).
 func (p *Plan) Validate() error {
 	seen := map[string]bool{}
@@ -128,10 +148,11 @@ func (p *Plan) Validate() error {
 		if name == "" {
 			return errors.New("世帯名が空の行があります")
 		}
-		if seen[name] {
+		key := HouseholdNameKey(h.Name)
+		if seen[key] {
 			return fmt.Errorf("世帯名 %q が重複しています", name)
 		}
-		seen[name] = true
+		seen[key] = true
 		for _, wd := range h.Unavailable {
 			if wd < 0 || wd > 6 {
 				return fmt.Errorf("%s の不可曜日の値が不正です", name)
