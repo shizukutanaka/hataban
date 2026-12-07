@@ -440,3 +440,26 @@ func TestValidateAllowsPartiallyUnsetPeriod(t *testing.T) {
 		})
 	}
 }
+
+func TestValidateRejectsEquivalentHouseholdNames(t *testing.T) {
+	cases := []struct {
+		name string
+		a    string
+		b    string
+	}{
+		{name: "halfwidth and fullwidth inner space", a: "山田 花子", b: "山田　花子"},
+		{name: "single and repeated whitespace", a: "山田 花子", b: "山田  花子"},
+		{name: "whitespace present and omitted", a: "山田花子", b: "山田 花子"},
+		{name: "halfwidth and fullwidth ASCII", a: "田中 A-1", b: "田中 Ａ-１"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &Plan{Households: []Household{{Name: tc.a}, {Name: tc.b}}}
+			if err := p.Validate(); err == nil {
+				t.Fatalf("equivalent household names %q and %q must be rejected as duplicates", tc.a, tc.b)
+			} else if !strings.Contains(err.Error(), "重複") {
+				t.Fatalf("error = %q, want duplicate-name error", err)
+			}
+		})
+	}
+}

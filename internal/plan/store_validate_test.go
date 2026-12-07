@@ -97,6 +97,14 @@ func TestStoreLoadValidatesPlan(t *testing.T) {
 			wantErr: "世帯名",
 		},
 		{
+			name: "duplicate household hidden by full-width space",
+			plan: &Plan{Households: []Household{
+				{Name: "山田 花子"},
+				{Name: "山田　花子"},
+			}},
+			wantErr: "重複",
+		},
+		{
 			name: "unavailable weekday out of range",
 			plan: &Plan{Households: []Household{
 				{Name: "山田", Unavailable: []int{7}},

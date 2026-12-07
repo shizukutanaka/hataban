@@ -214,3 +214,50 @@ func TestImportResponseStateHasNoNullSlices(t *testing.T) {
 		t.Fatalf("household %q unavailable is null, want []", got.Name)
 	}
 }
+
+func TestSaveRejectsWhitespaceEquivalentHouseholds(t *testing.T) {
+	h := testHandler(t)
+	body := `{"households":[{"name":"山田 花子","group":"","spots":[],"unavailable":[]},{"name":"山田　花子","group":"","spots":[],"unavailable":[]}],"spots":[],"settings":{}}`
+	rec := doReq(t, h, "POST", "/api/save", "127.0.0.1:8791", "", body)
+	if rec.Code != 400 {
+		t.Fatalf("save got %d, want 400 for whitespace-equivalent duplicate households: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "重複") {
+		t.Fatalf("save error = %q, want duplicate-name error", rec.Body.String())
+	}
+}
+
+func TestImportSkipsWhitespaceEquivalentDuplicates(t *testing.T) {
+	h := testHandler(t)
+	saveBody := `{"households":[{"name":"山田 花子","group":"","spots":[],"unavailable":[]}],"spots":[],"settings":{}}`
+	rec := doReq(t, h, "POST", "/api/save", "127.0.0.1:8791", "", saveBody)
+	if rec.Code != 200 {
+		t.Fatalf("save got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doReq(t, h, "POST", "/api/import", "127.0.0.1:8791", "", `{"text":"山田　花子\n山田  花子\n山田花子"}`)
+	if rec.Code != 200 {
+		t.Fatalf("import got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Imported int      `json:"imported"`
+		Skipped  []string `json:"skipped"`
+		State    struct {
+			Plan struct {
+				Households []plan.Household `json:"households"`
+			} `json:"plan"`
+		} `json:"state"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("import response not JSON: %v", err)
+	}
+	if resp.Imported != 0 {
+		t.Fatalf("imported = %d, want 0", resp.Imported)
+	}
+	if len(resp.Skipped) != 3 {
+		t.Fatalf("skipped = %v, want all 3 whitespace-equivalent rows", resp.Skipped)
+	}
+	if len(resp.State.Plan.Households) != 1 {
+		t.Fatalf("households = %+v, want only the original row", resp.State.Plan.Households)
+	}
+}
