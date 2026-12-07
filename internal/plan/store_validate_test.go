@@ -39,6 +39,39 @@ func TestStoreLoadRejectsMissingPlan(t *testing.T) {
 	}
 }
 
+func TestStoreLoadRejectsUnsupportedVersion(t *testing.T) {
+	plan := &Plan{Households: []Household{{Name: "山田"}}}
+	for _, version := range []int{2, 999, -1} {
+		raw, err := json.Marshal(fileFormat{Version: version, Plan: plan})
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := writeStoreData(t, raw)
+		if _, err := st.Load(); err == nil {
+			t.Errorf("version %d: Load must reject an unsupported format version", version)
+		} else if !strings.Contains(err.Error(), "unsupported format version") {
+			t.Errorf("version %d: error = %q, want unsupported format version error", version, err)
+		}
+	}
+}
+
+func TestStoreLoadAcceptsVersionOneAndLegacy(t *testing.T) {
+	plan := &Plan{Households: []Household{{Name: "山田"}}}
+	for _, version := range []int{0, 1} {
+		raw, err := json.Marshal(fileFormat{Version: version, Plan: plan})
+		if err != nil {
+			t.Fatal(err)
+		}
+		st := writeStoreData(t, raw)
+		got, err := st.Load()
+		if err != nil {
+			t.Errorf("version %d: Load must accept, got %v", version, err)
+		} else if len(got.Households) != 1 || got.Households[0].Name != "山田" {
+			t.Errorf("version %d: households = %+v", version, got.Households)
+		}
+	}
+}
+
 func TestStoreLoadValidatesPlan(t *testing.T) {
 	cases := []struct {
 		name    string
