@@ -109,12 +109,12 @@ func validateDutyTable(p *Plan) error {
 		if strings.TrimSpace(a.Household) == "" {
 			return fmt.Errorf("割り当て %d 件目の世帯が空です", i+1)
 		}
-		key := slot{date: a.Date, spot: a.Spot}
+		key := slot{date: a.Date, spot: strings.TrimSpace(a.Spot)}
 		if seen[key] {
 			return fmt.Errorf("日付 %q・地点 %q の枠が重複しています", a.Date, a.Spot)
 		}
 		seen[key] = true
-		dayKey := householdDay{date: a.Date, household: a.Household}
+		dayKey := householdDay{date: a.Date, household: strings.TrimSpace(a.Household)}
 		if firstSpot, ok := assignedSpots[dayKey]; ok {
 			return fmt.Errorf("世帯 %q が %q に地点 %q と %q の両方へ割り当てられています（同日の担当は1地点までです）", a.Household, a.Date, firstSpot, a.Spot)
 		}
@@ -127,7 +127,7 @@ func validateDutyTable(p *Plan) error {
 		if strings.TrimSpace(u.Spot) == "" {
 			return fmt.Errorf("未割り当て %d 件目の地点が空です", i+1)
 		}
-		key := slot{date: u.Date, spot: u.Spot}
+		key := slot{date: u.Date, spot: strings.TrimSpace(u.Spot)}
 		if seen[key] {
 			return fmt.Errorf("日付 %q・地点 %q の枠が重複しています", u.Date, u.Spot)
 		}
