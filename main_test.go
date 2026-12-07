@@ -111,6 +111,39 @@ func TestImportSkipsTrimmedDuplicate(t *testing.T) {
 	}
 }
 
+func TestImportRejectsUnknownHouseholdSpot(t *testing.T) {
+	h := testHandler(t)
+	saveBody := `{"households":[],"spots":["正門前"],"settings":{"start":"2026-04-01","end":"2026-04-01","days_off":[]}}`
+	rec := doReq(t, h, "POST", "/api/save", "127.0.0.1:8791", "", saveBody)
+	if rec.Code != 200 {
+		t.Fatalf("save got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doReq(t, h, "POST", "/api/import", "127.0.0.1:8791", "", `{"text":"山田,1班,正門前x,月"}`)
+	if rec.Code != 400 {
+		t.Fatalf("import got %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "地点一覧") {
+		t.Fatalf("import error = %q, want an unknown-spot error", rec.Body.String())
+	}
+
+	rec = doReq(t, h, "GET", "/api/state", "127.0.0.1:8791", "", "")
+	if rec.Code != 200 {
+		t.Fatalf("state got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Plan struct {
+			Households []plan.Household `json:"households"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("state response not JSON: %v", err)
+	}
+	if len(resp.Plan.Households) != 0 {
+		t.Fatalf("households = %+v, want none saved", resp.Plan.Households)
+	}
+}
+
 func TestImportResponseStateHasNoNullSlices(t *testing.T) {
 	h := testHandler(t)
 	rec := doReq(t, h, "POST", "/api/import", "127.0.0.1:8791", "", `{"text":"山田"}`)
