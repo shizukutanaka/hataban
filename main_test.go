@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -74,6 +75,31 @@ func TestGuardAllowsMissingOrigin(t *testing.T) {
 	rec := doReq(t, testHandler(t), "POST", "/api/save", "127.0.0.1:8791", "", "{}")
 	if rec.Code == 403 {
 		t.Fatalf("got 403 for missing origin, want non-403 (got %d)", rec.Code)
+	}
+}
+
+func TestSaveRejectsEmptyDataFileWithoutOverwriting(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hataban.json")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	h := (&server{store: &plan.Store{Path: path}}).routes()
+
+	rec := doReq(t, h, "GET", "/api/state", "127.0.0.1:8791", "", "")
+	if rec.Code != 500 {
+		t.Errorf("state got %d, want 500 for an empty data file", rec.Code)
+	}
+	body := `{"households":[{"name":"田中","group":"","spots":[],"unavailable":[]}],"spots":[],"settings":{}}`
+	rec = doReq(t, h, "POST", "/api/save", "127.0.0.1:8791", "", body)
+	if rec.Code != 500 {
+		t.Errorf("save got %d, want 500 for an empty data file", rec.Code)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) != 0 {
+		t.Errorf("empty data file was overwritten with %d bytes", len(raw))
 	}
 }
 
