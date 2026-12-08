@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // Household is one family on the roster. Spots lists the crossing
@@ -138,6 +139,40 @@ func HouseholdNameKey(name string) string {
 		b.WriteRune(r)
 	}
 	return b.String()
+}
+
+const (
+	MaxHouseholds = 1000
+	MaxSpots      = 100
+	MaxTextRunes  = 200
+)
+
+func ValidateRosterBounds(households []Household, spots []string) error {
+	if len(households) > MaxHouseholds {
+		return fmt.Errorf("世帯は%d件までです（%d件入力されています）", MaxHouseholds, len(households))
+	}
+	if len(spots) > MaxSpots {
+		return fmt.Errorf("地点は%d件までです（%d件入力されています）", MaxSpots, len(spots))
+	}
+	for i, h := range households {
+		if n := utf8.RuneCountInString(h.Name); n > MaxTextRunes {
+			return fmt.Errorf("%d件目の世帯名は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
+		}
+		if n := utf8.RuneCountInString(h.Group); n > MaxTextRunes {
+			return fmt.Errorf("%d件目の班名は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
+		}
+		for _, spot := range h.Spots {
+			if n := utf8.RuneCountInString(spot); n > MaxTextRunes {
+				return fmt.Errorf("%d件目の担当地点は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
+			}
+		}
+	}
+	for i, spot := range spots {
+		if n := utf8.RuneCountInString(spot); n > MaxTextRunes {
+			return fmt.Errorf("%d件目の地点名は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
+		}
+	}
+	return nil
 }
 
 // Validate checks the editable master data (roster, spots, period).

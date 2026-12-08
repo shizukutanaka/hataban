@@ -261,3 +261,153 @@ func TestImportSkipsWhitespaceEquivalentDuplicates(t *testing.T) {
 		t.Fatalf("households = %+v, want only the original row", resp.State.Plan.Households)
 	}
 }
+
+func postJSON(t *testing.T, h http.Handler, path string, v any) *httptest.ResponseRecorder {
+	t.Helper()
+	body, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return doReq(t, h, "POST", path, "127.0.0.1:8791", "", string(body))
+}
+
+func stateHouseholdCount(t *testing.T, h http.Handler) int {
+	t.Helper()
+	rec := doReq(t, h, "GET", "/api/state", "127.0.0.1:8791", "", "")
+	if rec.Code != 200 {
+		t.Fatalf("state got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Plan struct {
+			Households []plan.Household `json:"households"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("state response not JSON: %v", err)
+	}
+	return len(resp.Plan.Households)
+}
+
+func TestImportRejectsTooManyRowsWithoutPartialSave(t *testing.T) {
+	h := testHandler(t)
+	var b strings.Builder
+	for i := 0; i < 1001; i++ {
+		b.WriteString("世帯")
+		b.WriteString(string(rune('A' + i%26)))
+		b.WriteString(strings.Repeat("y", i/26))
+		b.WriteByte('\n')
+	}
+	rec := postJSON(t, h, "/api/import", map[string]string{"text": b.String()})
+	if rec.Code != 400 {
+		t.Fatalf("import got %d, want 400 for 1001 rows: %.120s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "1000") {
+		t.Fatalf("import error = %q, want row limit", rec.Body.String())
+	}
+	if got := stateHouseholdCount(t, h); got != 0 {
+		t.Fatalf("households after rejected import = %d, want 0 (no partial import)", got)
+	}
+}
+
+func TestImportRejectsRosterGrowthBeyondLimitWithoutPartialSave(t *testing.T) {
+	h := testHandler(t)
+	households := make([]plan.Household, 0, 999)
+	for i := 0; i < 999; i++ {
+		households = append(households, plan.Household{Name: strings.Repeat("x", 1) + strings.Repeat("y", i/26) + string(rune('A'+i%26)), Spots: []string{}, Unavailable: []int{}})
+	}
+	rec := postJSON(t, h, "/api/save", map[string]any{"households": households, "spots": []string{}, "settings": plan.Settings{}})
+	if rec.Code != 200 {
+		t.Fatalf("seed save got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	rec = postJSON(t, h, "/api/import", map[string]string{"text": "新規1\n新規2"})
+	if rec.Code != 400 {
+		t.Fatalf("import got %d, want 400 when the combined roster exceeds the limit: %.120s", rec.Code, rec.Body.String())
+	}
+	if got := stateHouseholdCount(t, h); got != 999 {
+		t.Fatalf("households after rejected import = %d, want the original 999", got)
+	}
+}
+
+func TestSaveAndImportRejectOverlongNames(t *testing.T) {
+	longName := strings.Repeat("あ", 201)
+	t.Run("save", func(t *testing.T) {
+		h := testHandler(t)
+		rec := postJSON(t, h, "/api/save", map[string]any{
+			"households": []plan.Household{{Name: longName, Spots: []string{}, Unavailable: []int{}}},
+			"spots":      []string{},
+			"settings":   plan.Settings{},
+		})
+		if rec.Code != 400 {
+			t.Fatalf("save got %d, want 400 for a 201-character household name: %.120s", rec.Code, rec.Body.String())
+		}
+		if got := stateHouseholdCount(t, h); got != 0 {
+			t.Fatalf("households after rejected save = %d, want 0", got)
+		}
+	})
+	t.Run("import", func(t *testing.T) {
+		h := testHandler(t)
+		rec := postJSON(t, h, "/api/import", map[string]string{"text": longName})
+		if rec.Code != 400 {
+			t.Fatalf("import got %d, want 400 for a 201-character household name: %.120s", rec.Code, rec.Body.String())
+		}
+		if got := stateHouseholdCount(t, h); got != 0 {
+			t.Fatalf("households after rejected import = %d, want 0", got)
+		}
+	})
+}
+
+func TestSaveRejectsTooManySpotsAndOverlongSpotNames(t *testing.T) {
+	t.Run("too many spots", func(t *testing.T) {
+		h := testHandler(t)
+		spots := make([]string, 0, 101)
+		for i := 0; i < 101; i++ {
+			spots = append(spots, string(rune('A'+i%26))+strings.Repeat("x", i/26))
+		}
+		rec := postJSON(t, h, "/api/save", map[string]any{"households": []plan.Household{}, "spots": spots, "settings": plan.Settings{}})
+		if rec.Code != 400 {
+			t.Fatalf("save got %d, want 400 for 101 spots: %.120s", rec.Code, rec.Body.String())
+		}
+	})
+	t.Run("overlong spot name", func(t *testing.T) {
+		h := testHandler(t)
+		rec := postJSON(t, h, "/api/save", map[string]any{"households": []plan.Household{}, "spots": []string{strings.Repeat("地", 201)}, "settings": plan.Settings{}})
+		if rec.Code != 400 {
+			t.Fatalf("save got %d, want 400 for a 201-character spot name: %.120s", rec.Code, rec.Body.String())
+		}
+	})
+}
+
+func TestImportAcceptsRosterAtSizeBounds(t *testing.T) {
+	h := testHandler(t)
+	var b strings.Builder
+	b.WriteString(strings.Repeat("あ", 200))
+	b.WriteByte('\n')
+	for i := 1; i < 1000; i++ {
+		b.WriteString("世帯")
+		b.WriteString(string(rune('A' + i%26)))
+		b.WriteString(strings.Repeat("y", i/26))
+		b.WriteByte('\n')
+	}
+	rec := postJSON(t, h, "/api/import", map[string]string{"text": b.String()})
+	if rec.Code != 200 {
+		t.Fatalf("import got %d, want 200 at the size bounds: %.160s", rec.Code, rec.Body.String())
+	}
+	if got := stateHouseholdCount(t, h); got != 1000 {
+		t.Fatalf("households at size bound = %d, want 1000", got)
+	}
+}
+
+func TestOversizedJSONBodyIsRejectedClearly(t *testing.T) {
+	h := testHandler(t)
+	body := `{"text":"` + strings.Repeat("a", 1<<20) + `"}`
+	rec := doReq(t, h, "POST", "/api/import", "127.0.0.1:8791", "", body)
+	if rec.Code != 400 {
+		t.Fatalf("import got %d, want 400 for an over-1MiB body", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "大きすぎます") {
+		t.Fatalf("import error = %q, want a clear size-limit error", rec.Body.String())
+	}
+	if got := stateHouseholdCount(t, h); got != 0 {
+		t.Fatalf("households after rejected oversized body = %d, want 0", got)
+	}
+}

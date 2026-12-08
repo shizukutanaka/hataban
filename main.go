@@ -122,6 +122,19 @@ func writeErr(w http.ResponseWriter, code int, err error) {
 	_, _ = io.WriteString(w, err.Error())
 }
 
+const maxJSONBodyBytes = 1 << 20
+
+func decodeBoundedJSON(r *http.Request, v any) error {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxJSONBodyBytes+1))
+	if err != nil {
+		return err
+	}
+	if len(raw) > maxJSONBodyBytes {
+		return fmt.Errorf("入力データが大きすぎます（%d MiB までです）", maxJSONBodyBytes/(1<<20))
+	}
+	return json.Unmarshal(raw, v)
+}
+
 func (s *server) load() (*plan.Plan, error) { return s.store.Load() }
 
 func (s *server) routes() http.Handler {
@@ -150,7 +163,7 @@ func (s *server) routes() http.Handler {
 			Spots      []string         `json:"spots"`
 			Settings   plan.Settings    `json:"settings"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		if err := decodeBoundedJSON(r, &req); err != nil {
 			writeErr(w, 400, err)
 			return
 		}
@@ -163,6 +176,10 @@ func (s *server) routes() http.Handler {
 		p.Spots = req.Spots
 		p.Settings = req.Settings
 		p.Normalize()
+		if err := plan.ValidateRosterBounds(p.Households, p.Spots); err != nil {
+			writeErr(w, 400, err)
+			return
+		}
 		if err := p.Validate(); err != nil {
 			writeErr(w, 400, err)
 			return
@@ -181,7 +198,7 @@ func (s *server) routes() http.Handler {
 		var req struct {
 			Text string `json:"text"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		if err := decodeBoundedJSON(r, &req); err != nil {
 			writeErr(w, 400, err)
 			return
 		}
@@ -191,6 +208,10 @@ func (s *server) routes() http.Handler {
 			return
 		}
 		parsed, errs := plan.ParseImport(req.Text)
+		if rows := len(parsed) + len(errs); rows > plan.MaxHouseholds {
+			writeErr(w, 400, fmt.Errorf("貼り付けは%d行までです（%d行入力されています）", plan.MaxHouseholds, rows))
+			return
+		}
 		existing := map[string]bool{}
 		for _, h := range p.Households {
 			existing[plan.HouseholdNameKey(h.Name)] = true
@@ -208,6 +229,10 @@ func (s *server) routes() http.Handler {
 			imported++
 		}
 		p.Normalize()
+		if err := plan.ValidateRosterBounds(p.Households, p.Spots); err != nil {
+			writeErr(w, 400, err)
+			return
+		}
 		if err := p.Validate(); err != nil {
 			writeErr(w, 400, err)
 			return
