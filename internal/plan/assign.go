@@ -70,7 +70,68 @@ func Generate(p *Plan) ([]Assignment, []Unassigned, error) {
 		})
 
 		usedToday := map[int]bool{}
-		for _, s := range slots {
+		// atSlot[si] is the household placed at slots[si] today (-1
+		// while unfilled); slotOf[h] is the inverse. They let the
+		// repair step walk reassignment chains when the greedy pick
+		// paints itself into a corner.
+		atSlot := make([]int, len(slots))
+		slotOf := make([]int, len(p.Households))
+		for i := range atSlot {
+			atSlot[i] = -1
+		}
+		for i := range slotOf {
+			slotOf[i] = -1
+		}
+		place := func(si, h int) {
+			if prev := atSlot[si]; prev >= 0 {
+				slotOf[prev] = -1
+				delete(usedToday, prev)
+			}
+			if cur := slotOf[h]; cur >= 0 {
+				atSlot[cur] = -1
+			}
+			atSlot[si] = h
+			slotOf[h] = si
+			usedToday[h] = true
+		}
+		// augment tries to fill slots[si] by moving a household that
+		// is already on duty today to another slot it can serve,
+		// recursively. This is the classic augmenting-path step of
+		// bipartite matching: it only ever runs when the straight
+		// greedy pick found no free household, and it guarantees a
+		// slot is reported unassigned only when no valid assignment
+		// of the day's slots exists at all.
+		var augment func(si int, seenH, seenS []bool) bool
+		augment = func(si int, seenH, seenS []bool) bool {
+			order := append([]int(nil), slots[si].eligible...)
+			sort.SliceStable(order, func(a, b int) bool {
+				if counts[order[a]] != counts[order[b]] {
+					return counts[order[a]] < counts[order[b]]
+				}
+				return order[a] < order[b]
+			})
+			for _, h := range order {
+				if seenH[h] {
+					continue
+				}
+				seenH[h] = true
+				cur := slotOf[h]
+				if cur == -1 {
+					place(si, h)
+					return true
+				}
+				if seenS[cur] {
+					continue
+				}
+				seenS[cur] = true
+				if augment(cur, seenH, seenS) {
+					place(si, h)
+					return true
+				}
+			}
+			return false
+		}
+		for si, s := range slots {
 			best := -1
 			for _, i := range s.eligible {
 				if usedToday[i] {
@@ -80,7 +141,44 @@ func Generate(p *Plan) ([]Assignment, []Unassigned, error) {
 					best = i
 				}
 			}
-			if best < 0 {
+			if best >= 0 {
+				place(si, best)
+				continue
+			}
+			seenH := make([]bool, len(p.Households))
+			seenS := make([]bool, len(slots))
+			seenS[si] = true
+			augment(si, seenH, seenS)
+		}
+		// Final sweep: rearrangements won by later slots can open a
+		// reassignment chain for a slot that failed earlier, so keep
+		// retrying the unfilled ones until nothing improves. When no
+		// chain helps any unfilled slot, the day's assignment is a
+		// maximum matching — every unfilled slot is genuinely
+		// unfillable.
+		for improved := true; improved; {
+			improved = false
+			for si := range slots {
+				if atSlot[si] != -1 {
+					continue
+				}
+				seenH := make([]bool, len(p.Households))
+				seenS := make([]bool, len(slots))
+				seenS[si] = true
+				if augment(si, seenH, seenS) {
+					improved = true
+				}
+			}
+		}
+		// Emit the day's filled slots in the order the spots were
+		// processed, report the genuinely unfillable ones, and count
+		// one duty per household used. A household can serve at most
+		// one slot a day, so deferring the count to here cannot
+		// change any same-day pick.
+		for si := range slots {
+			h := atSlot[si]
+			if h < 0 {
+				s := slots[si]
 				var reason string
 				switch {
 				case len(s.capable) == 0:
@@ -95,11 +193,10 @@ func Generate(p *Plan) ([]Assignment, []Unassigned, error) {
 			}
 			assignments = append(assignments, Assignment{
 				Date:      date,
-				Spot:      s.spot,
-				Household: p.Households[best].Name,
+				Spot:      slots[si].spot,
+				Household: p.Households[h].Name,
 			})
-			counts[best]++
-			usedToday[best] = true
+			counts[h]++
 		}
 	}
 	if assignments == nil {
