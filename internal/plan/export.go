@@ -57,13 +57,11 @@ func ExportCSV(p *Plan) []byte {
 	}
 	var buf bytes.Buffer
 	buf.Write([]byte{0xEF, 0xBB, 0xBF}) // UTF-8 BOM
-	w := csv.NewWriter(&buf)
-	w.UseCRLF = true
 	header := []string{"日付", "曜日", "地点", "担当世帯"}
 	if showTime {
 		header = append(header, "下校時刻")
 	}
-	_ = w.Write(header)
+	writeCSVRecord(&buf, header)
 	for _, s := range slots {
 		weekday := ""
 		if t, err := ParseDate(s.date); err == nil {
@@ -73,10 +71,22 @@ func ExportCSV(p *Plan) []byte {
 		if showTime {
 			row = append(row, p.Settings.DismissalTime(s.date))
 		}
-		_ = w.Write(row)
+		writeCSVRecord(&buf, row)
 	}
-	w.Flush()
 	return buf.Bytes()
+}
+
+func writeCSVRecord(buf *bytes.Buffer, record []string) {
+	var row bytes.Buffer
+	w := csv.NewWriter(&row)
+	_ = w.Write(record)
+	w.Flush()
+	raw := row.Bytes()
+	if len(raw) > 0 && raw[len(raw)-1] == '\n' {
+		raw = raw[:len(raw)-1]
+	}
+	buf.Write(raw)
+	buf.WriteString("\r\n")
 }
 
 // neutralizeCSVCell keeps a user-supplied cell from being read as a
