@@ -197,6 +197,25 @@ func TestExportCSV(t *testing.T) {
 	}
 }
 
+func TestExportCSVPreservesEmbeddedLineBreakBytes(t *testing.T) {
+	p := &Plan{
+		Spots:    []string{"CR\r地点", "LF\n地点", "CRLF\r\n地点"},
+		Settings: Settings{Start: "2026-04-01", End: "2026-04-01"},
+		Assignments: []Assignment{
+			{Date: "2026-04-01", Spot: "CR\r地点", Household: "CR\r世帯"},
+			{Date: "2026-04-01", Spot: "LF\n地点", Household: "LF\n世帯"},
+			{Date: "2026-04-01", Spot: "CRLF\r\n地点", Household: "CRLF\r\n世帯"},
+		},
+	}
+	want := "\ufeff日付,曜日,地点,担当世帯\r\n" +
+		"2026-04-01,水,\"CR\r地点\",\"CR\r世帯\"\r\n" +
+		"2026-04-01,水,\"LF\n地点\",\"LF\n世帯\"\r\n" +
+		"2026-04-01,水,\"CRLF\r\n地点\",\"CRLF\r\n世帯\"\r\n"
+	if got := string(ExportCSV(p)); got != want {
+		t.Errorf("CSV output mismatch\nwant: %q\ngot:  %q", want, got)
+	}
+}
+
 func TestExportCSVNoFormulaInjection(t *testing.T) {
 	p := &Plan{
 		Spots:      []string{"=2+2", "正門前"},
