@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -20,6 +21,8 @@ type fileFormat struct {
 	Version int   `json:"version"`
 	Plan    *Plan `json:"plan"`
 }
+
+const maxStoreFileBytes = 1 << 20
 
 // DataDir returns HataBan's data directory, honouring
 // HATABAN_DATA_DIR, then the platform convention via
@@ -51,7 +54,7 @@ func OpenStore() (*Store, error) {
 
 // Load reads the plan. A missing file is an empty plan, not an error.
 func (s *Store) Load() (*Plan, error) {
-	raw, err := os.ReadFile(s.Path)
+	file, err := os.Open(s.Path)
 	if errors.Is(err, fs.ErrNotExist) {
 		p := &Plan{}
 		p.Normalize()
@@ -59,6 +62,14 @@ func (s *Store) Load() (*Plan, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, maxStoreFileBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) > maxStoreFileBytes {
+		return nil, fmt.Errorf("data file is corrupted: データファイルが大きすぎます（%d MiB までです）", maxStoreFileBytes/(1<<20))
 	}
 	if len(raw) == 0 {
 		return nil, errors.New("data file is corrupted: file is empty")
@@ -79,6 +90,9 @@ func (s *Store) Load() (*Plan, error) {
 		return nil, fmt.Errorf("data file is corrupted: unsupported format version %d (this HataBan understands version 1)", f.Version)
 	}
 	f.Plan.Normalize()
+	if err := ValidateRosterBounds(f.Plan.Households, f.Plan.Spots); err != nil {
+		return nil, fmt.Errorf("data file is corrupted: %w", err)
+	}
 	if err := f.Plan.Validate(); err != nil {
 		return nil, fmt.Errorf("data file is corrupted: %w", err)
 	}

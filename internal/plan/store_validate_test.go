@@ -2,6 +2,7 @@ package plan
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -290,4 +291,87 @@ func TestStoreLoadAcceptsValidDutyTable(t *testing.T) {
 	if len(got.Assignments) != 2 || len(got.Unassigned) != 1 {
 		t.Fatalf("loaded table = %+v, want 2 assignments and 1 unassigned slot", got)
 	}
+}
+
+func TestStoreLoadRejectsFileOverSizeLimit(t *testing.T) {
+	base, err := json.Marshal(fileFormat{Version: 1, Plan: &Plan{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const limit = maxStoreFileBytes
+	if len(base) >= limit {
+		t.Fatalf("test fixture is already %d bytes", len(base))
+	}
+	atLimit := make([]byte, limit)
+	copy(atLimit, base)
+	for i := len(base); i < len(atLimit); i++ {
+		atLimit[i] = ' '
+	}
+	st := writeStoreData(t, atLimit)
+	if _, err := st.Load(); err != nil {
+		t.Fatalf("Load must accept a valid file exactly at the size limit: %v", err)
+	}
+
+	overLimit := append(append([]byte{}, atLimit...), ' ')
+	st = writeStoreData(t, overLimit)
+	if _, err := st.Load(); err == nil {
+		t.Fatal("Load must reject a file over the size limit")
+	} else if !strings.HasPrefix(err.Error(), "data file is corrupted: ") ||
+		!strings.Contains(err.Error(), "大きすぎます") || !strings.Contains(err.Error(), "1 MiB") {
+		t.Fatalf("error = %q, want corruption error with the size limit", err)
+	}
+}
+
+func TestStoreLoadAppliesRosterBounds(t *testing.T) {
+	makeHouseholds := func(n int) []Household {
+		households := make([]Household, 0, n)
+		for i := 0; i < n; i++ {
+			households = append(households, Household{Name: fmt.Sprintf("世帯%04d", i)})
+		}
+		return households
+	}
+	makeSpots := func(n int) []string {
+		spots := make([]string, 0, n)
+		for i := 0; i < n; i++ {
+			spots = append(spots, fmt.Sprintf("地点%03d", i))
+		}
+		return spots
+	}
+
+	t.Run("households at limit", func(t *testing.T) {
+		st := writeStorePlan(t, &Plan{Households: makeHouseholds(MaxHouseholds)})
+		if _, err := st.Load(); err != nil {
+			t.Fatalf("Load must accept %d households: %v", MaxHouseholds, err)
+		}
+	})
+	t.Run("households over limit", func(t *testing.T) {
+		st := writeStorePlan(t, &Plan{Households: makeHouseholds(MaxHouseholds + 1)})
+		if _, err := st.Load(); err == nil {
+			t.Fatal("Load must reject too many households")
+		} else if !strings.Contains(err.Error(), "世帯は1000件までです") {
+			t.Fatalf("error = %q, want household count limit", err)
+		}
+	})
+	t.Run("spots at limit", func(t *testing.T) {
+		st := writeStorePlan(t, &Plan{Spots: makeSpots(MaxSpots)})
+		if _, err := st.Load(); err != nil {
+			t.Fatalf("Load must accept %d spots: %v", MaxSpots, err)
+		}
+	})
+	t.Run("spots over limit", func(t *testing.T) {
+		st := writeStorePlan(t, &Plan{Spots: makeSpots(MaxSpots + 1)})
+		if _, err := st.Load(); err == nil {
+			t.Fatal("Load must reject too many spots")
+		} else if !strings.Contains(err.Error(), "地点は100件までです") {
+			t.Fatalf("error = %q, want spot count limit", err)
+		}
+	})
+	t.Run("text over limit", func(t *testing.T) {
+		st := writeStorePlan(t, &Plan{Households: []Household{{Name: strings.Repeat("あ", MaxTextRunes+1)}}})
+		if _, err := st.Load(); err == nil {
+			t.Fatal("Load must reject an overlong household name")
+		} else if !strings.Contains(err.Error(), "200文字までです") {
+			t.Fatalf("error = %q, want text length limit", err)
+		}
+	})
 }
