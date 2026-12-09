@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeStoreData(t *testing.T, raw []byte) *Store {
@@ -345,4 +346,64 @@ func TestStoreLoadAppliesRosterBounds(t *testing.T) {
 			t.Fatalf("error = %q, want text length limit", err)
 		}
 	})
+}
+
+func TestStoreLoadRejectsAssignmentsOverDutyEntryLimit(t *testing.T) {
+	assignments := make([]Assignment, 0, MaxDutyEntries+1)
+	for i := 0; i < MaxDutyEntries+1; i++ {
+		assignments = append(assignments, Assignment{Date: "2025-01-06", Spot: "北門", Household: "山田"})
+	}
+	st := writeStorePlan(t, &Plan{Assignments: assignments})
+	if _, err := st.Load(); err == nil {
+		t.Fatal("Load must reject assignments over the duty entry limit")
+	} else if !strings.HasPrefix(err.Error(), "data file is corrupted: ") ||
+		!strings.Contains(err.Error(), "当番表のエントリは100000件までです") ||
+		!strings.Contains(err.Error(), "100001件入力されています") {
+		t.Fatalf("error = %q, want corruption error with the entry count and limit", err)
+	}
+}
+
+func TestStoreLoadRejectsCombinedDutyEntriesOverLimit(t *testing.T) {
+	assignments := make([]Assignment, 0, MaxDutyEntries/2+1)
+	for i := 0; i < MaxDutyEntries/2+1; i++ {
+		assignments = append(assignments, Assignment{Date: "2025-01-06", Spot: "北門", Household: "山田"})
+	}
+	unassigned := make([]Unassigned, 0, MaxDutyEntries/2)
+	for i := 0; i < MaxDutyEntries/2; i++ {
+		unassigned = append(unassigned, Unassigned{Date: "2025-01-06", Spot: "北門", Reason: "割り当て不可"})
+	}
+	st := writeStorePlan(t, &Plan{Assignments: assignments, Unassigned: unassigned})
+	if _, err := st.Load(); err == nil {
+		t.Fatal("Load must reject assignments and unassigned slots whose combined count is over the limit")
+	} else if !strings.HasPrefix(err.Error(), "data file is corrupted: ") ||
+		!strings.Contains(err.Error(), "当番表のエントリは100000件までです") ||
+		!strings.Contains(err.Error(), "100001件入力されています") {
+		t.Fatalf("error = %q, want corruption error with the combined entry count and limit", err)
+	}
+}
+
+func TestStoreLoadAcceptsDutyEntriesAtLimit(t *testing.T) {
+	households := make([]Household, 0, MaxSpots)
+	spots := make([]string, 0, MaxSpots)
+	for i := 0; i < MaxSpots; i++ {
+		households = append(households, Household{Name: fmt.Sprintf("世帯%03d", i)})
+		spots = append(spots, fmt.Sprintf("地点%03d", i))
+	}
+	days := MaxDutyEntries / MaxSpots
+	assignments := make([]Assignment, 0, MaxDutyEntries)
+	base := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	for day := 0; day < days; day++ {
+		date := base.AddDate(0, 0, day).Format("2006-01-02")
+		for i, spot := range spots {
+			assignments = append(assignments, Assignment{Date: date, Spot: spot, Household: households[i].Name})
+		}
+	}
+	st := writeStorePlan(t, &Plan{Households: households, Spots: spots, Assignments: assignments})
+	got, err := st.Load()
+	if err != nil {
+		t.Fatalf("Load must accept %d duty entries: %v", MaxDutyEntries, err)
+	}
+	if len(got.Assignments) != MaxDutyEntries {
+		t.Fatalf("loaded assignments = %d, want %d", len(got.Assignments), MaxDutyEntries)
+	}
 }

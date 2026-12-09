@@ -142,9 +142,10 @@ func HouseholdNameKey(name string) string {
 }
 
 const (
-	MaxHouseholds = 1000
-	MaxSpots      = 100
-	MaxTextRunes  = 200
+	MaxHouseholds  = 1000
+	MaxSpots       = 100
+	MaxTextRunes   = 200
+	MaxDutyEntries = 100000
 )
 
 func ValidateRosterBounds(households []Household, spots []string) error {
