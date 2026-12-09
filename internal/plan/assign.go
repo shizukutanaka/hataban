@@ -33,6 +33,12 @@ func Generate(p *Plan) ([]Assignment, []Unassigned, error) {
 	if len(days) == 0 {
 		return nil, nil, errors.New("期間内に対象日（平日・祝日と休業日を除く）がありません")
 	}
+	// Every day × spot becomes exactly one entry, so the table size
+	// is known before generating. Refuse a table Load would reject
+	// instead of building one that can never be read back.
+	if entries := len(days) * len(p.Spots); entries > MaxDutyEntries {
+		return nil, nil, fmt.Errorf("当番表のエントリは%d件までです（%d件入力されています）", MaxDutyEntries, entries)
+	}
 
 	counts := make([]int, len(p.Households))
 	var assignments []Assignment

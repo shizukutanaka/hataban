@@ -328,6 +328,52 @@ func TestImportRejectsRosterGrowthBeyondLimitWithoutPartialSave(t *testing.T) {
 	}
 }
 
+func TestGenerateRejectsOverLimitTableWithoutSaving(t *testing.T) {
+	h := testHandler(t)
+	spots := make([]string, 0, plan.MaxSpots)
+	for i := 0; i < plan.MaxSpots; i++ {
+		spots = append(spots, "地点"+strings.Repeat("x", i/26)+string(rune('A'+i%26)))
+	}
+	households := make([]plan.Household, 0, 10)
+	for i := 0; i < 10; i++ {
+		households = append(households, plan.Household{Name: "世帯" + string(rune('A'+i)), Spots: []string{}, Unavailable: []int{}})
+	}
+	// About eleven years of school days across MaxSpots spots would
+	// produce roughly 271,000 entries, beyond the load-side cap.
+	rec := postJSON(t, h, "/api/save", map[string]any{
+		"households": households,
+		"spots":      spots,
+		"settings":   plan.Settings{Start: "2026-04-01", End: "2037-03-31"},
+	})
+	if rec.Code != 200 {
+		t.Fatalf("seed save got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	rec = postJSON(t, h, "/api/generate", map[string]any{})
+	if rec.Code != 400 {
+		t.Fatalf("generate got %d, want 400 for a table over the entry limit: %.160s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "100000") {
+		t.Fatalf("generate error = %q, want the entry limit", rec.Body.String())
+	}
+	// The store must still serve the seeded state: nothing of the
+	// refused table may have been written.
+	rec = doReq(t, h, "GET", "/api/state", "127.0.0.1:8791", "", "")
+	if rec.Code != 200 {
+		t.Fatalf("state after refused generate got %d, want 200: %.160s", rec.Code, rec.Body.String())
+	}
+	var state struct {
+		Plan struct {
+			Assignments []plan.Assignment `json:"assignments"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &state); err != nil {
+		t.Fatalf("state response not JSON: %v", err)
+	}
+	if len(state.Plan.Assignments) != 0 {
+		t.Fatalf("assignments after refused generate = %d, want 0 (nothing saved)", len(state.Plan.Assignments))
+	}
+}
+
 func TestSaveAndImportRejectOverlongNames(t *testing.T) {
 	longName := strings.Repeat("あ", 201)
 	t.Run("save", func(t *testing.T) {

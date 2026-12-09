@@ -142,9 +142,36 @@ func validateDutyTable(p *Plan) error {
 	return nil
 }
 
+// validateWritable applies every plan-level rule Load enforces, in
+// the same order, so Save can never write a file Load would refuse.
+// The messages match the ones the load side and the HTTP handlers
+// already show, without the "data file is corrupted" prefix: on the
+// save side nothing is corrupted yet, the plan simply may not be
+// stored as it stands.
+func validateWritable(p *Plan) error {
+	if p == nil {
+		return errors.New("保存する当番表がありません")
+	}
+	if entries := len(p.Assignments) + len(p.Unassigned); entries > MaxDutyEntries {
+		return fmt.Errorf("当番表のエントリは%d件までです（%d件入力されています）", MaxDutyEntries, entries)
+	}
+	if err := ValidateRosterBounds(p.Households, p.Spots); err != nil {
+		return err
+	}
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	return validateDutyTable(p)
+}
+
 // Save writes the plan atomically (temp file + rename), so a crash or
 // a power cut mid-write can never truncate the roster or the table.
+// A plan Load would reject is refused before anything is written, so
+// the file on disk always stays readable.
 func (s *Store) Save(p *Plan) error {
+	if err := validateWritable(p); err != nil {
+		return err
+	}
 	raw, err := json.MarshalIndent(fileFormat{Version: 1, Plan: p}, "", "  ")
 	if err != nil {
 		return err
