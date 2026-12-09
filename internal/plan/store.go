@@ -79,6 +79,9 @@ func (s *Store) Load() (*Plan, error) {
 		return nil, fmt.Errorf("data file is corrupted: unsupported format version %d (this HataBan understands version 1)", f.Version)
 	}
 	f.Plan.Normalize()
+	if err := ValidateRosterBounds(f.Plan.Households, f.Plan.Spots); err != nil {
+		return nil, fmt.Errorf("data file is corrupted: %w", err)
+	}
 	if err := f.Plan.Validate(); err != nil {
 		return nil, fmt.Errorf("data file is corrupted: %w", err)
 	}
