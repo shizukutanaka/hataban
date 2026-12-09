@@ -11,8 +11,13 @@ import (
 //	世帯名 [, 班] [, 担当地点] [, 不可曜日]
 //
 // 担当地点 is a list separated by 、・/ or spaces; 不可曜日 is written
-// with weekday characters, e.g. 月・水. Lines that cannot be read
-// are reported in errs instead of being silently dropped.
+// with single weekday characters, e.g. 月・水. Lines that cannot be read
+// are reported in errs instead of being silently dropped. A 不可曜日
+// column holding any character that is neither a weekday character nor
+// a separator makes the line unreadable: the writer meant something by
+// it, and quietly keeping only the recognised part (or none of it)
+// would drop an unavailability the roster relies on — 月曜日, for
+// example, must not be read as 月 and 日.
 func ParseImport(text string) (households []Household, errs []string) {
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	text = strings.ReplaceAll(text, "\r", "\n")
@@ -58,11 +63,25 @@ func ParseImport(text string) (households []Household, errs []string) {
 		}
 		if len(fields) > 3 && fields[3] != "" {
 			seen := map[int]bool{}
+			readable := true
 			for _, r := range fields[3] {
-				if wd, ok := weekdayByRune[r]; ok && !seen[wd] {
-					h.Unavailable = append(h.Unavailable, wd)
-					seen[wd] = true
+				if wd, ok := weekdayByRune[r]; ok {
+					if !seen[wd] {
+						h.Unavailable = append(h.Unavailable, wd)
+						seen[wd] = true
+					}
+					continue
 				}
+				if r == '、' || r == '・' || r == ',' || r == '/' ||
+					r == '／' || r == ' ' || r == '　' || r == '\t' {
+					continue // separator, as in 担当地点
+				}
+				readable = false
+				break
+			}
+			if !readable {
+				errs = append(errs, fmt.Sprintf("%d行目: 不可曜日「%s」が読み取れません（月・火・水・木・金・土・日の1文字で書いてください）", i+1, fields[3]))
+				continue
 			}
 		}
 		households = append(households, h)

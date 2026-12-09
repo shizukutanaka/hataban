@@ -380,6 +380,40 @@ func TestParseImport(t *testing.T) {
 	}
 }
 
+func TestParseImportUnreadableWeekdayColumn(t *testing.T) {
+	// A 不可曜日 column with a character that is neither a weekday
+	// character nor a separator cannot be read as written: the line is
+	// reported and not imported, like a line without a name.
+	for _, col := range []string{"abc", "Mon", "月x", "月曜日", "月・曜"} {
+		households, errs := ParseImport("高橋,1班,正門前," + col + "\n")
+		if len(households) != 0 {
+			t.Errorf("column %q: households = %d, want 0", col, len(households))
+		}
+		if len(errs) != 1 || !strings.Contains(errs[0], "不可曜日") {
+			t.Errorf("column %q: errs = %v, want 1 weekday error", col, errs)
+		}
+	}
+	// Readable columns keep working: separators or none, spaces around.
+	for _, col := range []string{"月・水", "月水", "月、水", " 月 "} {
+		households, errs := ParseImport("高橋,1班,正門前," + col + "\n")
+		if len(errs) != 0 || len(households) != 1 {
+			t.Errorf("column %q: households = %d, errs = %v", col, len(households), errs)
+			continue
+		}
+		if len(households[0].Unavailable) == 0 {
+			t.Errorf("column %q: no unavailable weekdays parsed", col)
+		}
+	}
+	// The error names its line, and readable lines around it still import.
+	households, errs := ParseImport("山田,1班,正門前,月\n高橋,1班,正門前,abc\n")
+	if len(households) != 1 || households[0].Name != "山田" {
+		t.Errorf("households = %+v, want only 山田", households)
+	}
+	if len(errs) != 1 || !strings.HasPrefix(errs[0], "2行目") {
+		t.Errorf("errs = %v, want one error for line 2", errs)
+	}
+}
+
 func TestParseImportCRLineEndings(t *testing.T) {
 	households, errs := ParseImport("山田,1班,正門前,月\r佐藤,2班,郵便局前,火\r")
 	if len(errs) != 0 {
