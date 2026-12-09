@@ -157,6 +157,9 @@ func (s *Store) Save(p *Plan) error {
 	if err != nil {
 		return err
 	}
+	if len(raw) > maxStoreFileBytes {
+		return fmt.Errorf("データファイルが大きすぎます（%d MiB までです）", maxStoreFileBytes/(1<<20))
+	}
 	tmp := s.Path + ".tmp"
 	if err := os.WriteFile(tmp, raw, 0o644); err != nil {
 		return err

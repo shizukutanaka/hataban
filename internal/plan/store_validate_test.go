@@ -375,3 +375,27 @@ func TestStoreLoadAppliesRosterBounds(t *testing.T) {
 		}
 	})
 }
+
+func TestStoreSaveRejectsOversizedPlanWithoutWriting(t *testing.T) {
+	p := &Plan{}
+	for i := 0; i < 20000; i++ {
+		p.Assignments = append(p.Assignments, Assignment{
+			Date:      fmt.Sprintf("2026-01-%02d", i%28+1),
+			Spot:      fmt.Sprintf("地点%03d", i%100),
+			Household: fmt.Sprintf("世帯%04d", i%1000),
+		})
+	}
+	path := filepath.Join(t.TempDir(), "hataban.json")
+	st := &Store{Path: path}
+	if err := st.Save(p); err == nil {
+		t.Fatal("Save must reject a plan whose serialized data file exceeds the size limit")
+	} else if !strings.Contains(err.Error(), "大きすぎます") || !strings.Contains(err.Error(), "1 MiB") {
+		t.Fatalf("error = %q, want the size limit", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("oversized Save wrote the data file (stat err=%v)", err)
+	}
+	if _, err := os.Stat(path + ".tmp"); !os.IsNotExist(err) {
+		t.Fatalf("oversized Save left the temp file (stat err=%v)", err)
+	}
+}
