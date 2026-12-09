@@ -70,6 +70,9 @@ func (s *Store) Load() (*Plan, error) {
 	if f == nil || f.Plan == nil {
 		return nil, errors.New("data file is corrupted: plan is missing")
 	}
+	if entries := len(f.Plan.Assignments) + len(f.Plan.Unassigned); entries > MaxDutyEntries {
+		return nil, fmt.Errorf("data file is corrupted: 当番表のエントリは%d件までです（%d件入力されています）", MaxDutyEntries, entries)
+	}
 	// A file written by a newer HataBan may carry plan fields this
 	// version does not know. Loading it anyway and re-saving would
 	// silently drop them and rewrite the file as version 1, so refuse
