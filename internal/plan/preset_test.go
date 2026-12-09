@@ -226,3 +226,45 @@ func TestValidatePurposeAndDismissalTimes(t *testing.T) {
 		t.Errorf("valid pickup settings rejected: %v", err)
 	}
 }
+
+// Go's time.Parse accepts a one-digit hour ("3:04") for the "15:04"
+// layout, but the stored format is the zero-padded form the UI's
+// time inputs produce and require: a one-digit hour renders as an
+// empty input in the UI, and the next save would silently drop the
+// recorded time. Validation must refuse non-canonical times on both
+// the save side and the load side.
+func TestValidateDismissalTimeMustBeCanonical(t *testing.T) {
+	for _, tm := range []string{"3:04", "9:05", "0:00"} {
+		p := samplePlan()
+		p.Settings.Purpose = PurposePickup
+		p.Settings.DismissalTimes = map[string]string{"2026-04-01": tm}
+		if err := p.Validate(); err == nil {
+			t.Errorf("dismissal time %q must be rejected as non-canonical", tm)
+		}
+		st := &Store{Path: filepath.Join(t.TempDir(), "hataban.json")}
+		if err := st.Save(p); err == nil {
+			t.Errorf("Save must refuse a plan with dismissal time %q", tm)
+		}
+	}
+	for _, tm := range []string{"03:04", "09:05", "00:00", "14:40", "23:59"} {
+		p := samplePlan()
+		p.Settings.Purpose = PurposePickup
+		p.Settings.DismissalTimes = map[string]string{"2026-04-01": tm}
+		if err := p.Validate(); err != nil {
+			t.Errorf("canonical dismissal time %q rejected: %v", tm, err)
+		}
+	}
+	// A file already holding a one-digit hour is refused on load,
+	// like any other malformed value, instead of being carried
+	// until the UI silently drops it.
+	raw := []byte(`{"version":1,"plan":{"households":[{"name":"A"}],` +
+		`"spots":["S"],"settings":{"start":"2026-04-01","end":"2026-04-03",` +
+		`"purpose":"pickup","dismissal_times":{"2026-04-01":"3:04"}},` +
+		`"assignments":[],"unassigned":[]}}`)
+	st := writeStoreData(t, raw)
+	if _, err := st.Load(); err == nil {
+		t.Fatal("Load must reject a stored dismissal time with a one-digit hour")
+	} else if !strings.Contains(err.Error(), "下校時刻") {
+		t.Fatalf("error = %q, want it to name the dismissal time", err)
+	}
+}
