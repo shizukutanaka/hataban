@@ -248,7 +248,14 @@ func (p *Plan) Validate() error {
 		if _, err := ParseDate(d); err != nil {
 			return fmt.Errorf("下校時刻の日付 %q の形式が不正です", d)
 		}
-		if _, err := time.Parse("15:04", tm); err != nil {
+		// time.Parse alone is not enough: it accepts a one-digit
+		// hour ("3:04"), but the stored format is the zero-padded
+		// "15:04" the UI's time inputs produce — and require: a
+		// one-digit hour renders as an empty input there, and the
+		// next save would silently drop the recorded time. Refuse
+		// anything that is not exactly the canonical form.
+		parsed, err := time.Parse("15:04", tm)
+		if err != nil || parsed.Format("15:04") != tm {
 			return fmt.Errorf("%s の下校時刻 %q の形式が不正です", d, tm)
 		}
 	}
