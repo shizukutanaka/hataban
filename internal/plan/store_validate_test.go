@@ -19,6 +19,21 @@ func writeStoreData(t *testing.T, raw []byte) *Store {
 	return &Store{Path: path}
 }
 
+func TestStoreLoadRejectsOverlongPeriod(t *testing.T) {
+	plan := &Plan{Settings: Settings{Start: "0001-01-01", End: "9999-12-31"}}
+	raw, err := json.Marshal(fileFormat{Version: 1, Plan: plan})
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := writeStoreData(t, raw)
+	if _, err := st.Load(); err == nil {
+		t.Fatal("Load must reject a plan whose period exceeds the cap")
+	} else if !strings.HasPrefix(err.Error(), "data file is corrupted: ") ||
+		!strings.Contains(err.Error(), "期間は") {
+		t.Fatalf("error = %q, want corruption error mentioning the period cap", err)
+	}
+}
+
 func TestStoreLoadRejectsEmptyFile(t *testing.T) {
 	st := writeStoreData(t, nil)
 	if _, err := st.Load(); err == nil {
