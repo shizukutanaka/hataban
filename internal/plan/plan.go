@@ -146,6 +146,13 @@ const (
 	MaxSpots       = 100
 	MaxTextRunes   = 200
 	MaxDutyEntries = 100000
+	// MaxPeriodDays bounds the duty period. A roster covers one
+	// school year in practice, so twenty years is generous
+	// headroom; the bound exists because SchoolDays enumerates
+	// the period day by day on every screen load, and one
+	// far-future end date (year 9999 is a valid date) would
+	// otherwise make every screen rebuild millions of days first.
+	MaxPeriodDays = 366 * 20
 )
 
 func ValidateRosterBounds(households []Household, spots []string) error {
@@ -233,6 +240,11 @@ func (p *Plan) Validate() error {
 	}
 	if p.Settings.Start != "" && p.Settings.End != "" && end.Before(start) {
 		return errors.New("終了日が開始日より前になっています")
+	}
+	if p.Settings.Start != "" && p.Settings.End != "" {
+		if days := int(end.Sub(start)/(24*time.Hour)) + 1; days > MaxPeriodDays {
+			return fmt.Errorf("期間は%d日までです（%d日入力されています）", MaxPeriodDays, days)
+		}
 	}
 	for _, d := range p.Settings.DaysOff {
 		if _, err := ParseDate(d); err != nil {

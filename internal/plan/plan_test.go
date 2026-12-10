@@ -504,6 +504,55 @@ func TestValidateAllowsPartiallyUnsetPeriod(t *testing.T) {
 	}
 }
 
+// The period is bounded: SchoolDays enumerates it day by day on
+// every screen load, so an end date in year 9999 (a valid date,
+// accepted by the format check alone) would make every screen
+// rebuild millions of days first. Twenty years is the generous cap.
+func TestValidateRejectsOverlongPeriod(t *testing.T) {
+	start := mustDate(t, "2026-04-01")
+	for _, tc := range []struct {
+		name  string
+		start string
+		end   string
+	}{
+		{"full calendar range", "0001-01-01", "9999-12-31"},
+		{"one day over the cap", "2026-04-01", start.AddDate(0, 0, MaxPeriodDays).Format(dateLayout)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := samplePlan()
+			p.Settings.Start = tc.start
+			p.Settings.End = tc.end
+			err := p.Validate()
+			if err == nil {
+				t.Fatalf("start=%q end=%q must be rejected as an overlong period", tc.start, tc.end)
+			}
+			if !strings.Contains(err.Error(), "期間は") {
+				t.Fatalf("error = %q, want period-length error", err)
+			}
+		})
+	}
+}
+
+func TestValidateAcceptsPeriodAtCap(t *testing.T) {
+	start := mustDate(t, "2026-04-01")
+	for _, tc := range []struct {
+		name string
+		end  string
+	}{
+		{"exactly at the cap", start.AddDate(0, 0, MaxPeriodDays-1).Format(dateLayout)},
+		{"six school years", "2032-03-31"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := samplePlan()
+			p.Settings.Start = "2026-04-01"
+			p.Settings.End = tc.end
+			if err := p.Validate(); err != nil {
+				t.Errorf("end=%q must pass, got %v", tc.end, err)
+			}
+		})
+	}
+}
+
 func TestValidateRejectsEquivalentHouseholdNames(t *testing.T) {
 	cases := []struct {
 		name string
