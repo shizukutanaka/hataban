@@ -277,7 +277,7 @@ func (s *server) routes() http.Handler {
 			Spot      string `json:"spot"`
 			Household string `json:"household"`
 		}
-		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&req); err != nil {
+		if err := decodeBoundedJSON(r, &req); err != nil {
 			writeErr(w, 400, err)
 			return
 		}
