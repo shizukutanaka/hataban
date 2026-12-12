@@ -443,6 +443,84 @@ func TestImportAcceptsRosterAtSizeBounds(t *testing.T) {
 	}
 }
 
+// reassignSeedHandler returns a handler whose store already holds a
+// filled slot: 田中 on duty at 正門前 on 2026-04-01, with 山田 free to
+// take it over.
+func reassignSeedHandler(t *testing.T) http.Handler {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "hataban.json")
+	seed := `{"version":1,"plan":{` +
+		`"households":[` +
+		`{"name":"田中","group":"","spots":[],"unavailable":[]},` +
+		`{"name":"山田","group":"","spots":[],"unavailable":[]}` +
+		`],` +
+		`"spots":["正門前"],` +
+		`"settings":{"start":"2026-04-01","end":"2026-04-30","days_off":[],"dismissal_times":{}},` +
+		`"assignments":[{"date":"2026-04-01","spot":"正門前","household":"田中"}],` +
+		`"unassigned":[]` +
+		`}}`
+	if err := os.WriteFile(path, []byte(seed), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return (&server{store: &plan.Store{Path: path}}).routes()
+}
+
+func assignedHousehold(t *testing.T, h http.Handler) string {
+	t.Helper()
+	rec := doReq(t, h, "GET", "/api/state", "127.0.0.1:8791", "", "")
+	if rec.Code != 200 {
+		t.Fatalf("state got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Plan struct {
+			Assignments []plan.Assignment `json:"assignments"`
+		} `json:"plan"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("state response not JSON: %v", err)
+	}
+	if len(resp.Plan.Assignments) != 1 {
+		t.Fatalf("assignments = %+v, want exactly one", resp.Plan.Assignments)
+	}
+	return resp.Plan.Assignments[0].Household
+}
+
+func TestReassignRejectsTrailingGarbageWithoutSaving(t *testing.T) {
+	h := reassignSeedHandler(t)
+	body := `{"date":"2026-04-01","spot":"正門前","household":"山田"} GARBAGE {"x":1}`
+	rec := doReq(t, h, "POST", "/api/reassign", "127.0.0.1:8791", "", body)
+	if rec.Code != 400 {
+		t.Fatalf("reassign got %d, want 400 for trailing garbage: %s", rec.Code, rec.Body.String())
+	}
+	if got := assignedHousehold(t, h); got != "田中" {
+		t.Fatalf("household after rejected reassign = %q, want 田中 (unchanged)", got)
+	}
+}
+
+func TestReassignRejectsSecondJSONValueWithoutSaving(t *testing.T) {
+	h := reassignSeedHandler(t)
+	body := `{"date":"2026-04-01","spot":"正門前","household":"山田"} {"household":"佐藤"}`
+	rec := doReq(t, h, "POST", "/api/reassign", "127.0.0.1:8791", "", body)
+	if rec.Code != 400 {
+		t.Fatalf("reassign got %d, want 400 for a second JSON value: %s", rec.Code, rec.Body.String())
+	}
+	if got := assignedHousehold(t, h); got != "田中" {
+		t.Fatalf("household after rejected reassign = %q, want 田中 (unchanged)", got)
+	}
+}
+
+func TestReassignAcceptsValidRequest(t *testing.T) {
+	h := reassignSeedHandler(t)
+	body := `{"date":"2026-04-01","spot":"正門前","household":"山田"}`
+	rec := doReq(t, h, "POST", "/api/reassign", "127.0.0.1:8791", "", body)
+	if rec.Code != 200 {
+		t.Fatalf("reassign got %d, want 200: %s", rec.Code, rec.Body.String())
+	}
+	if got := assignedHousehold(t, h); got != "山田" {
+		t.Fatalf("household after reassign = %q, want 山田", got)
+	}
+}
+
 func TestOversizedJSONBodyIsRejectedClearly(t *testing.T) {
 	h := testHandler(t)
 	body := `{"text":"` + strings.Repeat("a", 1<<20) + `"}`
