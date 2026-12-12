@@ -53,7 +53,7 @@
 Go 1.22 以降が必要です。
 
 ```
-go build -o hataban .
+go build -ldflags "-s -w" -o hataban .
 go test ./...
 ```
 
