@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 )
 
 // Store is the on-disk plan: a single JSON file in the user's own
@@ -94,6 +95,13 @@ func (s *Store) Load() (*Plan, error) {
 	return f.Plan, nil
 }
 
+// MaxReasonRunes bounds unassigned-slot reasons. The longest reason
+// Generate produces embeds a spot name in
+// "地点「%s」を担当できる世帯が登録されていません"; spot names are already
+// capped at MaxTextRunes and the fixed text around one is 22 runes, so
+// valid generated reasons never exceed this derived limit.
+const MaxReasonRunes = MaxTextRunes + 22
+
 func validateDutyTable(p *Plan) error {
 	type slot struct {
 		date string
@@ -112,8 +120,14 @@ func validateDutyTable(p *Plan) error {
 		if strings.TrimSpace(a.Spot) == "" {
 			return fmt.Errorf("割り当て %d 件目の地点が空です", i+1)
 		}
+		if n := utf8.RuneCountInString(a.Spot); n > MaxTextRunes {
+			return fmt.Errorf("割り当て %d 件目の地点は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
+		}
 		if strings.TrimSpace(a.Household) == "" {
 			return fmt.Errorf("割り当て %d 件目の世帯が空です", i+1)
+		}
+		if n := utf8.RuneCountInString(a.Household); n > MaxTextRunes {
+			return fmt.Errorf("割り当て %d 件目の世帯は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
 		}
 		key := slot{date: a.Date, spot: strings.TrimSpace(a.Spot)}
 		if seen[key] {
@@ -132,6 +146,12 @@ func validateDutyTable(p *Plan) error {
 		}
 		if strings.TrimSpace(u.Spot) == "" {
 			return fmt.Errorf("未割り当て %d 件目の地点が空です", i+1)
+		}
+		if n := utf8.RuneCountInString(u.Spot); n > MaxTextRunes {
+			return fmt.Errorf("未割り当て %d 件目の地点は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
+		}
+		if n := utf8.RuneCountInString(u.Reason); n > MaxReasonRunes {
+			return fmt.Errorf("未割り当て %d 件目の理由は%d文字までです（%d文字）", i+1, MaxReasonRunes, n)
 		}
 		key := slot{date: u.Date, spot: strings.TrimSpace(u.Spot)}
 		if seen[key] {
