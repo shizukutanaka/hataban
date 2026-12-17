@@ -11,7 +11,7 @@ import "testing"
 // everything.
 func TestGenerateFillsSlotsWhenPerfectMatchingExists(t *testing.T) {
 	p := &Plan{
-		Spots:   []string{"S0", "S1", "S2"},
+		Spots:    []string{"S0", "S1", "S2"},
 		Settings: Settings{Start: "2026-04-06", End: "2026-04-06"},
 		Households: []Household{
 			{Name: "H0", Spots: []string{"S1", "S2"}},
@@ -50,7 +50,7 @@ func TestGenerateFillsSlotsWhenPerfectMatchingExists(t *testing.T) {
 // has to stay empty every day.
 func TestGenerateStillReportsGenuinelyUnfillableSlot(t *testing.T) {
 	p := &Plan{
-		Spots:   []string{"S0", "S1"},
+		Spots:    []string{"S0", "S1"},
 		Settings: Settings{Start: "2026-04-06", End: "2026-04-06"},
 		Households: []Household{
 			{Name: "H0", Spots: []string{"S0", "S1"}},
@@ -77,7 +77,7 @@ func TestGenerateStillReportsGenuinelyUnfillableSlot(t *testing.T) {
 // of the others as the constraints allow, and no slot is unfilled.
 func TestGenerateRepairKeepsBalanceOverLongPeriod(t *testing.T) {
 	p := &Plan{
-		Spots:   []string{"S0", "S1", "S2"},
+		Spots:    []string{"S0", "S1", "S2"},
 		Settings: Settings{Start: "2026-04-06", End: "2026-05-29"},
 		Households: []Household{
 			{Name: "H0", Spots: []string{"S1", "S2"}},

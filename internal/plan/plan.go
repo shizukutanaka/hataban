@@ -246,6 +246,17 @@ func (p *Plan) Validate() error {
 			return fmt.Errorf("期間は%d日までです（%d日入力されています）", MaxPeriodDays, days)
 		}
 	}
+	// DaysOff and DismissalTimes are both date-keyed, and only dates
+	// inside the duty period can affect the table. MaxPeriodDays is
+	// therefore the largest number of entries that can ever be
+	// meaningful; beyond it the collections only make loading,
+	// validation, and saving walk unbounded input.
+	if len(p.Settings.DaysOff) > MaxPeriodDays {
+		return fmt.Errorf("休業日は%d件までです（%d件入力されています）", MaxPeriodDays, len(p.Settings.DaysOff))
+	}
+	if len(p.Settings.DismissalTimes) > MaxPeriodDays {
+		return fmt.Errorf("下校時刻は%d件までです（%d件入力されています）", MaxPeriodDays, len(p.Settings.DismissalTimes))
+	}
 	for _, d := range p.Settings.DaysOff {
 		if _, err := ParseDate(d); err != nil {
 			return fmt.Errorf("休業日 %q の形式が不正です", d)
