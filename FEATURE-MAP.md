@@ -105,6 +105,8 @@ API 呼び出しは共通関数 `api(path, body)` に集約されている。
 | 名前・班名・地点名の長さ | 200 文字まで | `MaxTextRunes` |
 | 当番表のエントリ数（割り当て＋未割り当て） | 100000 件まで | `MaxDutyEntries`。生成時・保存時・読み込み時の全てで検査 |
 | 期間の長さ | 7320 日（366日×20年）まで | `MaxPeriodDays` |
+| 休業日の件数 | 7320 件まで | `MaxPeriodDays`（期間の最大日数から導出） |
+| 下校時刻の件数 | 7320 件まで | `MaxPeriodDays`（期間の最大日数から導出） |
 | API リクエスト JSON | 1 MiB まで | `maxJSONBodyBytes`（`main.go`） |
 | 待ち受けポート | 127.0.0.1 の 8791〜8800 を順に試行 | `serve()` |
 | データファイル形式 | version 1（0＝版数なしの旧形式も受理、2以上と負数は拒否） | `fileFormat.Version`（`store.go`） |
