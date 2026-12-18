@@ -10,6 +10,7 @@
 - 修正後に `go test ./...`、`go vet ./...`、`go build`、`hataban version`、`git diff --check` を実測した。テストは 149/149 PASS、0 FAIL。
 - `FEATURE-MAP.md` の上限表とテスト件数を実測値へ同期した。
 - `REPORT.md` を作成した。
+- ブランチ `lane/hataban-pattern-sweep` を push した。
 
 ## 次
-- なし。ブランチを push してレーンを終える。
+- なし。
