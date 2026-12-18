@@ -142,10 +142,11 @@ func HouseholdNameKey(name string) string {
 }
 
 const (
-	MaxHouseholds  = 1000
-	MaxSpots       = 100
-	MaxTextRunes   = 200
-	MaxDutyEntries = 100000
+	MaxHouseholds      = 1000
+	MaxSpots           = 100
+	MaxTextRunes       = 200
+	MaxDutyEntries     = 100000
+	MaxUnavailableDays = 7
 	// MaxPeriodDays bounds the duty period. A roster covers one
 	// school year in practice, so twenty years is generous
 	// headroom; the bound exists because SchoolDays enumerates
@@ -163,6 +164,12 @@ func ValidateRosterBounds(households []Household, spots []string) error {
 		return fmt.Errorf("地点は%d件までです（%d件入力されています）", MaxSpots, len(spots))
 	}
 	for i, h := range households {
+		if len(h.Spots) > MaxSpots {
+			return fmt.Errorf("%d件目の担当地点は%d件までです（%d件入力されています）", i+1, MaxSpots, len(h.Spots))
+		}
+		if len(h.Unavailable) > MaxUnavailableDays {
+			return fmt.Errorf("%d件目の不可曜日は%d件までです（%d件入力されています）", i+1, MaxUnavailableDays, len(h.Unavailable))
+		}
 		if n := utf8.RuneCountInString(h.Name); n > MaxTextRunes {
 			return fmt.Errorf("%d件目の世帯名は%d文字までです（%d文字）", i+1, MaxTextRunes, n)
 		}
