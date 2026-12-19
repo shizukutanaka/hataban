@@ -73,7 +73,7 @@ API 呼び出しは共通関数 `api(path, body)` に集約されている。
 | 回数集計 | `Plan.Counts` | 名簿順。名簿から外れた世帯の分は末尾に名前順で追加 |
 | 貼り付け解析 | `ParseImport`（`import.go`） | 先頭行が「世帯名」「名前」「氏名」なら見出しとして読み飛ばす。不可曜日に曜日文字以外が混ざる行は読めない行として報告 |
 | CSV 出力 | `ExportCSV`（`export.go`） | UTF-8 BOM つき、列は 日付・曜日・地点・担当世帯。下校時刻が効く日がある場合のみ「下校時刻」列を追加。数式インジェクション対策に `neutralizeCSVCell` |
-| ICS 出力 | `ExportICS`（`export.go`） | 1枠1イベント。未割り当ては「未定」。下校時刻のある日はその時刻から30分の予定、それ以外は終日 |
+| ICS 出力 | `ExportICS`（`export.go`） | 1枠1イベント。未割り当ては「未定」。下校時刻のある日はその時刻から30分の予定、それ以外は終日。内容行は RFC 5545 §3.1 に従い 75 オクテットで折り返す |
 | 保存・読み込み | `Store.Load` / `Store.Save` / `OpenStore` / `DataDir`（`store.go`） | 保存は一時ファイル＋rename の原子的書き込み。Load は保存内容を全検証し、壊れたファイルは理由つきで拒否 |
 | 日付・曜日 | `ParseDate` / `WeekdayJP` | 日付形式は `2006-01-02`、曜日は1文字（日月火水木金土） |
 | 用途 | `Settings.DutyLabel` / `Settings.DismissalTime` | 下校時刻は pickup の時だけ効く（flag では時刻データがあっても出力は従来どおり） |
@@ -113,6 +113,7 @@ API 呼び出しは共通関数 `api(path, body)` に集約されている。
 | 待ち受けポート | 127.0.0.1 の 8791〜8800 を順に試行 | `serve()` |
 | データファイル形式 | version 1（0＝版数なしの旧形式も受理、2以上と負数は拒否） | `fileFormat.Version`（`store.go`） |
 | ICS の時刻つき予定の長さ | 下校時刻から 30 分 | `ExportICS` |
+| ICS の内容行の物理行長 | 75 オクテットまで（長い論理行は CRLF＋空白1文字で継続） | `writeICSLine`（`export.go`） |
 | アプリの版数 | 0.1.0 | `version`（`main.go`） |
 
 データの置き場所: 環境変数 `HATABAN_DATA_DIR` があればそのフォルダ、無ければ
@@ -121,8 +122,8 @@ OS ごとの実パスは README「データの置き場所」参照（実機で�
 
 ## 4. 確かめ方
 
-- テスト全走: `go test ./...`（Go 1.24.11、2026-12-19 実測でテスト関数92件・
-  サブテスト込み162件 PASS / 0 FAIL）
+- テスト全走: `go test ./...`（Go 1.24.11、2026-12-20 実測でテスト関数94件・
+  サブテスト込み164件 PASS / 0 FAIL）
 - API 一覧の数え直し: `grep -o '"\(GET\|POST\) [^"]*"' main.go | sort -u`（8件）
 - UI 要素の数え直し: `grep -o 'id="[^"]*"' web/index.html | sort -u`（32件）
 - 上限値の数え直し: `grep -n 'Max[A-Za-z]* *=' internal/plan/plan.go`
