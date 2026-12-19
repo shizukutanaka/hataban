@@ -116,10 +116,10 @@ func neutralizeCSVCell(s string) string {
 // time, lasting 30 minutes, in floating local time.
 func ExportICS(p *Plan, now time.Time) []byte {
 	var b strings.Builder
-	b.WriteString("BEGIN:VCALENDAR\r\n")
-	b.WriteString("VERSION:2.0\r\n")
-	b.WriteString("PRODID:-//HataBan//hataban//JA\r\n")
-	b.WriteString("CALSCALE:GREGORIAN\r\n")
+	writeICSLine(&b, "BEGIN:VCALENDAR")
+	writeICSLine(&b, "VERSION:2.0")
+	writeICSLine(&b, "PRODID:-//HataBan//hataban//JA")
+	writeICSLine(&b, "CALSCALE:GREGORIAN")
 	stamp := now.UTC().Format("20060102T150405Z")
 	label := p.Settings.DutyLabel()
 	for i, s := range allSlots(p) {
@@ -132,21 +132,37 @@ func ExportICS(p *Plan, now time.Time) []byte {
 			name = "未定"
 		}
 		summary := fmt.Sprintf("%s: %s - %s", label, s.spot, name)
-		b.WriteString("BEGIN:VEVENT\r\n")
-		fmt.Fprintf(&b, "UID:hataban-%s-%d@hataban.local\r\n", t.Format("20060102"), i)
-		fmt.Fprintf(&b, "DTSTAMP:%s\r\n", stamp)
+		writeICSLine(&b, "BEGIN:VEVENT")
+		writeICSLine(&b, fmt.Sprintf("UID:hataban-%s-%d@hataban.local", t.Format("20060102"), i))
+		writeICSLine(&b, "DTSTAMP:"+stamp)
 		if start, ok := dismissalStart(s.date, p.Settings.DismissalTime(s.date)); ok {
-			fmt.Fprintf(&b, "DTSTART:%s\r\n", start.Format("20060102T150405"))
-			fmt.Fprintf(&b, "DTEND:%s\r\n", start.Add(30*time.Minute).Format("20060102T150405"))
+			writeICSLine(&b, "DTSTART:"+start.Format("20060102T150405"))
+			writeICSLine(&b, "DTEND:"+start.Add(30*time.Minute).Format("20060102T150405"))
 		} else {
-			fmt.Fprintf(&b, "DTSTART;VALUE=DATE:%s\r\n", t.Format("20060102"))
-			fmt.Fprintf(&b, "DTEND;VALUE=DATE:%s\r\n", t.AddDate(0, 0, 1).Format("20060102"))
+			writeICSLine(&b, "DTSTART;VALUE=DATE:"+t.Format("20060102"))
+			writeICSLine(&b, "DTEND;VALUE=DATE:"+t.AddDate(0, 0, 1).Format("20060102"))
 		}
-		fmt.Fprintf(&b, "SUMMARY:%s\r\n", escapeICS(summary))
-		b.WriteString("END:VEVENT\r\n")
+		writeICSLine(&b, "SUMMARY:"+escapeICS(summary))
+		writeICSLine(&b, "END:VEVENT")
 	}
-	b.WriteString("END:VCALENDAR\r\n")
+	writeICSLine(&b, "END:VCALENDAR")
 	return []byte(b.String())
+}
+
+func writeICSLine(b *strings.Builder, line string) {
+	limit := 75
+	for len(line) > limit {
+		n := limit
+		for n > 1 && !utf8.RuneStart(line[n]) {
+			n--
+		}
+		b.WriteString(line[:n])
+		b.WriteString("\r\n ")
+		line = line[n:]
+		limit = 74
+	}
+	b.WriteString(line)
+	b.WriteString("\r\n")
 }
 
 // dismissalStart combines a date and a "15:04" dismissal time into
