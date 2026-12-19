@@ -132,6 +132,9 @@ func decodeBoundedJSON(r *http.Request, v any) error {
 	if len(raw) > maxJSONBodyBytes {
 		return fmt.Errorf("入力データが大きすぎます（%d MiB までです）", maxJSONBodyBytes/(1<<20))
 	}
+	if err := plan.RejectNullJSON(raw); err != nil {
+		return err
+	}
 	return json.Unmarshal(raw, v)
 }
 

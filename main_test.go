@@ -18,6 +18,16 @@ func testHandler(t *testing.T) http.Handler {
 	return s.routes()
 }
 
+func requestSettings(s plan.Settings) plan.Settings {
+	if s.DaysOff == nil {
+		s.DaysOff = []string{}
+	}
+	if s.DismissalTimes == nil {
+		s.DismissalTimes = map[string]string{}
+	}
+	return s
+}
+
 func doReq(t *testing.T, h http.Handler, method, path, host, origin, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	var rdr *strings.Reader
@@ -315,7 +325,7 @@ func TestImportRejectsRosterGrowthBeyondLimitWithoutPartialSave(t *testing.T) {
 	for i := 0; i < 999; i++ {
 		households = append(households, plan.Household{Name: strings.Repeat("x", 1) + strings.Repeat("y", i/26) + string(rune('A'+i%26)), Spots: []string{}, Unavailable: []int{}})
 	}
-	rec := postJSON(t, h, "/api/save", map[string]any{"households": households, "spots": []string{}, "settings": plan.Settings{}})
+	rec := postJSON(t, h, "/api/save", map[string]any{"households": households, "spots": []string{}, "settings": requestSettings(plan.Settings{})})
 	if rec.Code != 200 {
 		t.Fatalf("seed save got %d, want 200: %s", rec.Code, rec.Body.String())
 	}
@@ -343,7 +353,7 @@ func TestGenerateRejectsOverLimitTableWithoutSaving(t *testing.T) {
 	rec := postJSON(t, h, "/api/save", map[string]any{
 		"households": households,
 		"spots":      spots,
-		"settings":   plan.Settings{Start: "2026-04-01", End: "2037-03-31"},
+		"settings":   requestSettings(plan.Settings{Start: "2026-04-01", End: "2037-03-31"}),
 	})
 	if rec.Code != 200 {
 		t.Fatalf("seed save got %d, want 200: %s", rec.Code, rec.Body.String())
@@ -381,7 +391,7 @@ func TestSaveAndImportRejectOverlongNames(t *testing.T) {
 		rec := postJSON(t, h, "/api/save", map[string]any{
 			"households": []plan.Household{{Name: longName, Spots: []string{}, Unavailable: []int{}}},
 			"spots":      []string{},
-			"settings":   plan.Settings{},
+			"settings":   requestSettings(plan.Settings{}),
 		})
 		if rec.Code != 400 {
 			t.Fatalf("save got %d, want 400 for a 201-character household name: %.120s", rec.Code, rec.Body.String())
@@ -409,14 +419,14 @@ func TestSaveRejectsTooManySpotsAndOverlongSpotNames(t *testing.T) {
 		for i := 0; i < 101; i++ {
 			spots = append(spots, string(rune('A'+i%26))+strings.Repeat("x", i/26))
 		}
-		rec := postJSON(t, h, "/api/save", map[string]any{"households": []plan.Household{}, "spots": spots, "settings": plan.Settings{}})
+		rec := postJSON(t, h, "/api/save", map[string]any{"households": []plan.Household{}, "spots": spots, "settings": requestSettings(plan.Settings{})})
 		if rec.Code != 400 {
 			t.Fatalf("save got %d, want 400 for 101 spots: %.120s", rec.Code, rec.Body.String())
 		}
 	})
 	t.Run("overlong spot name", func(t *testing.T) {
 		h := testHandler(t)
-		rec := postJSON(t, h, "/api/save", map[string]any{"households": []plan.Household{}, "spots": []string{strings.Repeat("地", 201)}, "settings": plan.Settings{}})
+		rec := postJSON(t, h, "/api/save", map[string]any{"households": []plan.Household{}, "spots": []string{strings.Repeat("地", 201)}, "settings": requestSettings(plan.Settings{})})
 		if rec.Code != 400 {
 			t.Fatalf("save got %d, want 400 for a 201-character spot name: %.120s", rec.Code, rec.Body.String())
 		}

@@ -121,8 +121,8 @@ OS ごとの実パスは README「データの置き場所」参照（実機で�
 
 ## 4. 確かめ方
 
-- テスト全走: `go test ./...`（Go 1.24.11、2026-12-18 実測でテスト関数88件・
-  サブテスト込み149件 PASS / 0 FAIL）
+- テスト全走: `go test ./...`（Go 1.24.11、2026-12-19 実測でテスト関数92件・
+  サブテスト込み162件 PASS / 0 FAIL）
 - API 一覧の数え直し: `grep -o '"\(GET\|POST\) [^"]*"' main.go | sort -u`（8件）
 - UI 要素の数え直し: `grep -o 'id="[^"]*"' web/index.html | sort -u`（32件）
 - 上限値の数え直し: `grep -n 'Max[A-Za-z]* *=' internal/plan/plan.go`
