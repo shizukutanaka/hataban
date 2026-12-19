@@ -25,8 +25,8 @@ func icsLogicalLines(t *testing.T, ics string) []string {
 }
 
 func TestExportICSFoldsLongContentLines(t *testing.T) {
-	spot := strings.Repeat("地", MaxTextRunes)
-	household := strings.Repeat("世", MaxTextRunes)
+	spot := "地,;\\" + strings.Repeat("地", MaxTextRunes-4)
+	household := "世\n世\r\n世\r" + strings.Repeat("世", MaxTextRunes-7)
 	p := &Plan{
 		Spots: []string{spot},
 		Assignments: []Assignment{
